@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.41.0 — 2026-11-30
+
 ### Ajouté
 
 - **Exercice d'accueil, guidé pas à pas** : après une inscription sans page où revenir (le lien « Créer un compte »
