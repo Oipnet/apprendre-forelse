@@ -7,6 +7,6 @@
 # ils rejouent des réponses enregistrées, comme le vérificateur du serveur.
 id: symfony-8-ia
 extends: symfony-8-app
-title: Symfony 8.1 — Symfony AI (platform, agent, store), MCP, Doctrine (SQLite), Security, PHPUnit
+title: Symfony 8.2 — Symfony AI (platform, agent, store), MCP, Doctrine (SQLite), Security, PHPUnit
 php: '8.6'
 network: [anthropic, gemini, mistral, openai]

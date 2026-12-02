@@ -2,5 +2,5 @@
 # Il prolonge symfony-8 : ne vivent ici que les fichiers qu'il ajoute ou remplace.
 id: symfony-8-doctrine
 extends: symfony-8
-title: Symfony 8.1 — Twig, Doctrine ORM (SQLite), PHPUnit
+title: Symfony 8.2 — Twig, Doctrine ORM (SQLite), PHPUnit
 php: '8.6'

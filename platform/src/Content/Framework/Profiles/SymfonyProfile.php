@@ -29,7 +29,7 @@ final class SymfonyProfile implements FrameworkProfileProvider
             namespaceRoots: ['src' => 'App', 'tests' => 'App\\Tests', 'migrations' => 'DoctrineMigrations'],
             lessonLanguages: '```php, ```twig, ```yaml, ```bash',
             drafting: PhpWasm::DRAFTING.<<<'TEXTE'
-                Conventions de ce projet (Symfony 8.1), à respecter même si tu connais d'autres façons de faire :
+                Conventions de ce projet (Symfony 8.2), à respecter même si tu connais d'autres façons de faire :
                 - Attributs PHP, autowiring, services ; pas de YAML de routage.
                 - Les commandes console sont **invocables** : une classe `final` avec `#[AsCommand]` et une
                   méthode `__invoke(SymfonyStyle $io, ...)`. Elles n'étendent jamais `Command` et n'ont ni

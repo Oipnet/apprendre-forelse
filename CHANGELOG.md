@@ -14,6 +14,9 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
   passent de 8.2.0-BETA1 à 8.2.0 (sortie du 27/11/2026), et le second à Doctrine ORM 3.8 et DoctrineBundle 3.4,
   qu'exige le pont KeyManagement 8.2.0. Les identifiants ne changent pas (les exercices publiés les citent) ; seuls
   les titres perdent « en développement ».
+- **Symfony 8.2 pour tous les environnements Symfony** : `symfony-8` (et ceux qui le prolongent : `-app`, `-doctrine`, le
+  bac à sable, `-easyadmin`, leurs versions anglaises), `symfony-8-ia` et `securite-boutique` passent de 8.1 à 8.2.0,
+  ainsi que le catalogue de paquets du bac à sable Symfony. Le mentor parle de Symfony 8.2.
 
 ## 3.41.0 — 2026-11-30
 
