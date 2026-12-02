@@ -89,6 +89,8 @@ final readonly class PlaygroundConfigFactory
             // Bêta fermée : l'invité sans code d'invitation est orienté vers la liste d'attente plutôt que vers un formulaire qu'il ne peut pas remplir.
             'waitlistUrl' => !$user && $this->inviteOnly ? $this->urls->generate('app_home').'#liste-attente' : null,
             'chapterShare' => null === $track ? null : $this->chapterShare($exercise, $track),
+            // Où un runtime compilé côté serveur (Laravel Rust) envoie le code ; dans la langue de la page.
+            'compilationUrl' => $this->urls->generate('api_compilation'),
             'resume' => $exercise->welcome && $user ? $this->resume() : null,
         ];
     }
@@ -170,6 +172,7 @@ final readonly class PlaygroundConfigFactory
             'waitlistUrl' => null,
             'feedbackUrl' => null,
             'mentor' => null,
+            'compilationUrl' => $this->urls->generate('api_compilation'),
             'share' => ['invite' => $share, 'success' => $share],
             // Pour aller plus loin, sous la consigne : l'autre framework, et les exercices guidés de la Pratique.
             'scratch' => [

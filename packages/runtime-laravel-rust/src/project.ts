@@ -1,0 +1,305 @@
+/**
+ * Un projet Laravel Rust : ses fichiers, la dernière compilation, et l'instance qui sert l'aperçu.
+ *
+ * Contrairement à Goravel (framework compilé, code de l'apprenant interprété), Rust n'a pas d'interpréteur : tout
+ * le projet est compilé en composant WebAssembly par un compilateur (le serveur dans le navigateur, Cargo en local
+ * sous Node). Modifier un fichier Rust rend donc la compilation périmée : la requête suivante recompile (deux à
+ * trois secondes, le reste du projet étant en cache), puis démarre une instance neuve. La base SQLite de l'aperçu
+ * vit en mémoire dans l'instance : elle repart de zéro à chaque recompilation, migrations rejouées.
+ *
+ * Partagé par le worker du playground et par le lanceur de content:check (bin/tests.ts) : même code, même verdict.
+ */
+import { gradeOwnTests, type Grading, type HttpRequest, type HttpResponse, type TestCaseResult, type TestRunResult } from '@forelse/runtime-contract';
+import { hote, type Shim } from './hote.ts';
+import { catalogue, type Messages } from './i18n/index.ts';
+
+/** Les fichiers que le compilateur reçoit : le code Rust du projet (src/, database/, tests/). */
+export const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
+
+/** Ce que l'explorateur ne montre pas. */
+const HIDDEN = /^(target\/|\.git\/)/;
+
+export type Quoi = 'app' | 'tests';
+
+/** Une compilation réussie : où trouver les composants transpilés par jco. */
+export interface Compilation {
+	ok: true;
+	/** Le module JS de l'aperçu (app/app.js), en URL. */
+	app?: string;
+	/** Un module JS par fichier de tests/ (« coursiers » → tests/coursiers/coursiers.js), en URL. */
+	tests?: Record<string, string>;
+}
+
+export interface EchecDeCompilation {
+	ok: false;
+	/** Les messages du compilateur Rust, tels quels (format court de Cargo). */
+	erreurs: string;
+}
+
+/** Celui qui compile : le serveur (worker du navigateur) ou Cargo en local (bin/tests.ts). */
+export interface Compilateur {
+	compiler(fichiers: Record<string, string>, quoi: Quoi, onStatus?: (texte: string) => void): Promise<Compilation | EchecDeCompilation>;
+}
+
+/** De quoi charger un module JS transpilé et ses modules WebAssembly (fetch dans le navigateur, fichiers sous Node). */
+export interface Chargeur {
+	importer(url: string): Promise<{ instantiate: Instanciateur }>;
+	module(url: string): Promise<WebAssembly.Module>;
+}
+
+type Instanciateur = (getCoreModule: (path: string) => Promise<WebAssembly.Module>, imports: Record<string, unknown>) => Promise<Record<string, unknown>>;
+
+interface Reponse {
+	status: number;
+	headers: Array<[string, string]>;
+	body: Uint8Array;
+}
+
+interface Application {
+	handle(method: string, uri: string, headers: Array<[string, string]>, body: Uint8Array): Reponse;
+}
+
+export interface ProjectOptions {
+	/** Préfixe d'URL de l'aperçu (/preview/abc) : retiré avant le routeur, remis devant les redirections. */
+	basePath?: string;
+	/** Journaux de l'application (println!, tracing), pour le débogage. */
+	onOutput?: (text: string) => void;
+	/** Où en est la compilation, pour la barre de statut. */
+	onStatus?: (text: string) => void;
+	/** La langue de la page (« en » sous /en) : celle des messages du runtime. */
+	locale?: string;
+}
+
+export class LaravelRustProject {
+	private readonly files = new Map<string, string>();
+	private app: Promise<Application | EchecDeCompilation> | null = null;
+	private readonly basePath: string;
+	private readonly m: Messages;
+
+	private readonly compilateur: Compilateur;
+	private readonly chargeur: Chargeur;
+	private readonly shim: Shim;
+	private readonly options: ProjectOptions;
+
+	constructor(compilateur: Compilateur, chargeur: Chargeur, shim: Shim, files: Record<string, string | Uint8Array>, options: ProjectOptions = {}) {
+		this.compilateur = compilateur;
+		this.chargeur = chargeur;
+		this.shim = shim;
+		this.options = options;
+		this.basePath = (options.basePath ?? '').replace(/\/+$/, '');
+		this.m = catalogue(options.locale);
+		const decoder = new TextDecoder();
+		for (const [path, content] of Object.entries(files)) this.files.set(path, typeof content === 'string' ? content : decoder.decode(content));
+	}
+
+	writeFile(path: string, content: string): void {
+		if (this.files.get(path) === content) return;
+		this.files.set(path, content);
+		if (SOURCES.test(path)) this.app = null;
+	}
+
+	readFile(path: string): string | null {
+		return this.files.get(path) ?? null;
+	}
+
+	deleteFile(path: string): void {
+		if (this.files.delete(path) && SOURCES.test(path)) this.app = null;
+	}
+
+	listFiles(): string[] {
+		return [...this.files.keys()].filter((path) => !HIDDEN.test(path)).sort();
+	}
+
+	/** Le code Rust du projet, tel que le compilateur le reçoit. */
+	sources(files: Map<string, string> = this.files): Record<string, string> {
+		return Object.fromEntries([...files].filter(([path]) => SOURCES.test(path)));
+	}
+
+	async request(request: HttpRequest): Promise<HttpResponse> {
+		const started = performance.now();
+		const app = await this.demarrer();
+		if (!app.ok) return this.pageErreur(app.erreurs, started);
+		let url = request.url;
+		if (this.basePath && (url === this.basePath || url.startsWith(`${this.basePath}/`) || url.startsWith(`${this.basePath}?`))) {
+			url = url.slice(this.basePath.length) || '/';
+			if (url.startsWith('?')) url = `/${url}`;
+		}
+		let reponse: Reponse;
+		try {
+			reponse = app.instance.handle(request.method, url, Object.entries(request.headers), request.body ?? new Uint8Array());
+		} catch (error) {
+			// Un panic Rust arrête l'instance (trap WebAssembly) : la suivante repartira d'une instance neuve.
+			this.app = null;
+			return this.pageErreur(`${this.m.compilation.panic}\n\n${this.dernieresLignes()}\n${error instanceof Error ? error.message : String(error)}`, started, 500);
+		}
+		const headers: Record<string, string[]> = {};
+		for (const [nom, valeur] of reponse.headers) {
+			// Laravel Rust envoie X-Frame-Options: SAMEORIGIN sur chaque réponse ; l'aperçu est une iframe de l'origine du
+			// bac à sable dans la page du site, le navigateur refuserait de l'afficher. Les tests, eux, le voient toujours.
+			if (nom.toLowerCase() === 'x-frame-options') continue;
+			// Une redirection vers /x quitterait l'aperçu : on la ramène sous son préfixe.
+			const v = nom.toLowerCase() === 'location' && valeur.startsWith('/') && !valeur.startsWith('//') && this.basePath && !valeur.startsWith(`${this.basePath}/`) ? this.basePath + valeur : valeur;
+			(headers[nom] ??= []).push(v);
+		}
+		return { status: reponse.status, headers, body: reponse.body, durationMs: performance.now() - started };
+	}
+
+	/** Les tests de tests/, compilés à part (cargo test), chacun sur une base neuve (refresh_database). */
+	async runTests(grading?: Grading): Promise<TestRunResult> {
+		const started = performance.now();
+		const result = await this.testRun(this.files);
+		if (grading?.ownTests.length) {
+			const outcome = await gradeOwnTests(grading, result.cases, async (mutant) => {
+				const files = new Map(this.files);
+				for (const change of mutant.changes) files.set(change.file, (files.get(change.file) ?? '').split(change.search).join(change.replace));
+				const mutated = await this.testRun(files);
+				const own = mutated.cases.filter((c) => c.file && grading.ownTests.includes(c.file));
+				return { cases: own, broken: mutated.cases.length === 0 && mutated.exitCode !== 0 };
+			}, { noOwnTest: this.m.tests.noOwnTest, skipped: this.m.tests.skipped });
+			result.cases.push(...outcome.cases);
+			if (outcome.report.length) result.output += `\n\n${outcome.report.join('\n')}`;
+		}
+		result.durationMs = performance.now() - started;
+		return result;
+	}
+
+	private journal: string[] = [];
+
+	/** Compile si besoin, puis démarre une instance de l'aperçu (sa base est neuve). */
+	private demarrer(): Promise<{ ok: true; instance: Application } | EchecDeCompilation> {
+		this.app ??= (async () => {
+			const compilation = await this.compilateur.compiler(this.sources(), 'app', this.options.onStatus);
+			if (!compilation.ok) return compilation;
+			this.options.onStatus?.(this.m.compilation.loading);
+			this.journal = [];
+			const instance = await this.instancier(compilation.app!, ['app'], (ligne) => {
+				this.journal.push(ligne);
+				if (this.journal.length > 200) this.journal.shift();
+				this.options.onOutput?.(`${ligne}\n`);
+			});
+			return instance as unknown as Application;
+		})().catch((error: unknown) => {
+			this.app = null;
+			throw error;
+		});
+		return this.app.then((app) => ('ok' in app && app.ok === false ? app : { ok: true as const, instance: app as Application }));
+	}
+
+	private async instancier(url: string, args: string[], onOutput: (ligne: string) => void, environment: Record<string, string> = {}): Promise<Record<string, unknown>> {
+		const { instantiate } = await this.chargeur.importer(url);
+		const base = new URL('.', url).href;
+		return instantiate((path) => this.chargeur.module(new URL(path, base).href), hote(this.shim, { arguments: args, environment, onOutput }));
+	}
+
+	private async testRun(files: Map<string, string>): Promise<TestRunResult> {
+		const compilation = await this.compilateur.compiler(this.sources(files), 'tests', this.options.onStatus);
+		if (!compilation.ok) {
+			return { exitCode: 1, cases: [], output: `${this.m.tests.compileFailed}\n\n${compilation.erreurs.trim()}\nFAIL`, durationMs: 0 };
+		}
+		const cases: TestCaseResult[] = [];
+		const sorties: string[] = [];
+		for (const [nom, url] of Object.entries(compilation.tests ?? {})) {
+			// Rust arrête le programme au premier panic sur wasm (panic=abort) : libtest ne peut pas rattraper un test
+			// en échec et passer au suivant. On liste donc les tests, puis chacun tourne dans sa propre instance.
+			const liste: string[] = [];
+			await this.executer(url, [nom, '--list', '--format=terse'], liste);
+			const noms = liste.flatMap((l) => (/^(.+): test$/.exec(l)?.[1] ? [/^(.+): test$/.exec(l)![1]] : []));
+			for (const test of noms) {
+				const lignes: string[] = [];
+				const termine = await this.executer(url, [nom, test, '--exact', '--nocapture', '--test-threads=1', '-Z', 'unstable-options', '--format=json', '--report-time'], lignes);
+				const lus = lireTests(lignes, `tests/${nom}.rs`, this.m);
+				if (!lus.cases.some((c) => c.name === test)) {
+					// Arrêté par un panic avant d'écrire son verdict : ce qu'il a écrit (le panic) est le message.
+					const message = lignes.filter((l) => !l.startsWith('{')).join('\n').trim() || (termine ? this.m.tests.notFinished : this.m.tests.notFinished);
+					lus.cases.push({ className: `tests/${nom}`, name: test, file: `tests/${nom}.rs`, status: 'failed', message, summary: resumer(message), timeMs: 0 });
+					lus.sortie = `✘ ${test}\n${indenter(message)}`;
+				}
+				cases.push(...lus.cases);
+				sorties.push(lus.sortie);
+			}
+		}
+		const failed = cases.filter((c) => c.status === 'failed' || c.status === 'error').length;
+		const passed = cases.filter((c) => c.status === 'passed').length;
+		const output = `${sorties.join('\n').trim()}\n${failed || cases.length === 0 ? 'FAIL' : 'PASS'}  ${this.m.tests.summary(passed, failed)}`;
+		return { exitCode: failed || cases.length === 0 ? 1 : 0, cases, output: output.trim(), durationMs: 0 };
+	}
+
+	/** Lance un programme (un fichier de tests) jusqu'au bout : faux s'il s'est arrêté sur un panic. */
+	private async executer(url: string, args: string[], lignes: string[]): Promise<boolean> {
+		const instance = await this.instancier(url, args, (ligne) => lignes.push(ligne), { RUSTC_BOOTSTRAP: '1' });
+		try {
+			(instance.run as { run(): void }).run();
+			return true;
+		} catch (error) {
+			// Une sortie de wasi (exit) n'est pas un plantage : libtest sort avec 101 quand un test échoue.
+			return typeof error === 'object' && error !== null && 'exitError' in error;
+		}
+	}
+
+	private dernieresLignes(): string {
+		return this.journal.slice(-20).join('\n');
+	}
+
+	/** Une page d'erreur à la place de l'application : ce que le compilateur (ou le panic) a dit. */
+	private pageErreur(texte: string, started: number, status = 500): HttpResponse {
+		const echappe = texte.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+		const html = `<!doctype html><meta charset="utf-8"><title>${this.m.compilation.failedTitle}</title>`
+			+ '<style>body{font:15px/1.5 system-ui,sans-serif;margin:2rem;color:#1f2937}pre{background:#111827;color:#f9fafb;padding:1rem;border-radius:6px;overflow:auto;white-space:pre-wrap}</style>'
+			+ `<h1>${this.m.compilation.failedTitle}</h1><p>${this.m.compilation.failedIntro}</p><pre>${echappe}</pre>`;
+		return { status, headers: { 'content-type': ['text/html; charset=utf-8'] }, body: new TextEncoder().encode(html), durationMs: performance.now() - started };
+	}
+}
+
+/**
+ * Les cas d'un programme de test, d'après la sortie JSON de libtest (`--format=json`) : une ligne par
+ * événement, `{"type":"test","event":"failed","name":…,"stdout":…}`. Le message d'un échec est la sortie du test,
+ * où Rust écrit le panic (« thread '…' panicked at tests/x.rs:12:5: » puis le message de l'assertion).
+ */
+export function lireTests(lignes: string[], fichier: string, m: Messages = catalogue('fr')): { cases: TestCaseResult[]; sortie: string } {
+	const cases: TestCaseResult[] = [];
+	const sortie: string[] = [];
+	for (const ligne of lignes) {
+		if (!ligne.startsWith('{')) {
+			if (ligne.trim()) sortie.push(ligne);
+			continue;
+		}
+		let evenement: { type?: string; event?: string; name?: string; stdout?: string; exec_time?: number };
+		try {
+			evenement = JSON.parse(ligne);
+		} catch {
+			sortie.push(ligne);
+			continue;
+		}
+		if (evenement.type !== 'test' || !evenement.name || evenement.event === 'started') continue;
+		const status = evenement.event === 'ok' ? 'passed' : evenement.event === 'ignored' ? 'skipped' : evenement.event === 'timeout' ? 'error' : 'failed';
+		const message = status === 'passed' ? undefined : (evenement.stdout?.trim() || m.tests.notFinished);
+		sortie.push(`${status === 'passed' ? '✔' : status === 'skipped' ? '○' : '✘'} ${evenement.name}${message && status !== 'skipped' ? `\n${indenter(message)}` : ''}`);
+		cases.push({
+			className: fichier.replace(/\.rs$/, ''),
+			name: evenement.name,
+			file: fichier,
+			status,
+			message,
+			summary: message && status !== 'skipped' ? resumer(message) : undefined,
+			timeMs: Math.round((evenement.exec_time ?? 0) * 1000),
+		});
+	}
+	return { cases, sortie: sortie.join('\n') };
+}
+
+function indenter(texte: string): string {
+	return texte.split('\n').map((l) => `    ${l}`).join('\n');
+}
+
+/**
+ * Ce qu'on montre sous un objectif manqué : le message de l'assertion, sans l'en-tête du panic ni la trace.
+ * Rust écrit « thread 'nom' (12) panicked at tests/x.rs:8:42: » puis le message, puis « note: run with
+ * `RUST_BACKTRACE=1`… ».
+ */
+export function resumer(message: string): string {
+	const lignes = message.split('\n');
+	const debut = lignes.findIndex((l) => /panicked at /.test(l));
+	const utiles = (debut >= 0 ? lignes.slice(debut + 1) : lignes).filter((l) => !/^note: run with `RUST_BACKTRACE/.test(l) && !/^stack backtrace:/.test(l));
+	const texte = utiles.join('\n').trim();
+	return texte.length > 400 ? `${texte.slice(0, 400)}…` : texte;
+}

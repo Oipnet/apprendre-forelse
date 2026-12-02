@@ -1,0 +1,10 @@
+# Hub Mercure (module de FrankenPHP) : la fin d'une compilation Laravel Rust y est publiée par le service
+# « relais-compilation » (app:compilation:relais), et le worker du navigateur l'y attend. Lecture anonyme : un sujet
+# est l'empreinte d'une compilation, et n'apprend rien de plus que l'adresse de suivi. Publication : jeton signé de
+# MERCURE_JWT_SECRET. Les deux blocs du Caddyfile qui l'importent (public et interne) partagent le même hub.
+(mercure) {
+	mercure {
+		publisher_jwt {$MERCURE_JWT_SECRET} HS256
+		anonymous
+	}
+}

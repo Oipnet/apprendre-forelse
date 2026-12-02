@@ -21,6 +21,17 @@ framework:
             policy: fixed_window
             limit: '%env(int:MENTOR_DAILY_LIMIT)%'
             interval: '1 day'
+        # Compilation Laravel Rust (App\Controller\Api\CompilationApiController), par compte : un code déjà compilé ne
+        # compte pas. La file d'attente (COMPILATIONS_QUEUE_MAX) protège le serveur ; ceci, les autres apprenants.
+        compilation:
+            policy: sliding_window
+            limit: 200
+            interval: '1 hour'
+        # La même, par adresse IP, pour les invités.
+        compilation_ip:
+            policy: sliding_window
+            limit: 200
+            interval: '1 hour'
         # Connexion (voir App\Security\LoginRateLimiter) : 5 échecs par compte et par adresse IP en 15 minutes…
         login_account:
             policy: fixed_window

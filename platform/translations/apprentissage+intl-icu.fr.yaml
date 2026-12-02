@@ -293,6 +293,16 @@ api:
         retour: Connectez-vous pour envoyer un retour.
     parcours_complet: "Cet exercice fait partie du parcours complet : achetez le parcours pour y accéder."
     import_trop_grand: "Au plus {max} exercices par import."
+    compilation:
+        indisponible: "La compilation Rust est indisponible pour le moment. Réessayez dans quelques minutes."
+        demande_invalide: "Demande de compilation illisible."
+        trop_de_fichiers: "Trop de fichiers à compiler ({max} au plus)."
+        trop_gros: "Le projet est trop gros pour être compilé ({max} Ko de code au plus)."
+        fichier_refuse: "« {fichier} » ne peut pas être compilé : seuls les fichiers .rs de src/, database/ et tests/ le sont."
+        macro_refusee: "« {fichier} » utilise {macro}, refusé ici : le code ne lit ni les fichiers ni l'environnement de la machine qui compile."
+        trop_de_compilations: "Beaucoup de compilations en peu de temps : patientez un peu avant de relancer."
+        file_pleine: "Beaucoup de monde compile en ce moment : réessayez dans une trentaine de secondes."
+        perdue: "Cette compilation a été perdue : relancez-la."
     mentor:
         inactif: "Le mentor n'est pas activé sur cette plateforme."
         revue_apres_reussite: "La revue de code vient après la réussite : faites d'abord passer les tests."
@@ -328,6 +338,9 @@ playground:
         goravel:
             demarrage: "Goravel tourne entièrement dans votre navigateur : le framework est compilé en WebAssembly, et votre code Go est interprété à chaque démarrage."
             decompression: Décompression du projet Goravel
+        laravel_rust:
+            demarrage: "Laravel Rust tourne dans votre navigateur : votre code Rust est compilé en WebAssembly sur nos serveurs, puis exécuté chez vous. La première compilation prend quelques secondes."
+            decompression: Décompression du projet Laravel Rust
 
 # Le bac à sable (scratch/, App\Scratch) : un projet vierge, sans objectif, que l'on partage par un lien.
 bac_a_sable:

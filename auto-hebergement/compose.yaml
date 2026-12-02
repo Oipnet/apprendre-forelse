@@ -31,6 +31,13 @@ services:
       # Lus par le service « verificateur » seulement (voir plus bas) ; ici pour mémoire.
       VERIFICATION_TIMEOUT: ${VERIFICATION_TIMEOUT:-600}
       VERIFICATION_WORK_DIR: ${VERIFICATION_WORK_DIR:-}
+      # Compilation des parcours Laravel Rust : demande un service « compilateur » (voir deploy/compose.yaml, profil
+      # laravel-rust). Vide, par défaut : éteinte, ces exercices ne démarrent pas.
+      COMPILATIONS_DIR: ${COMPILATIONS_DIR:-}
+      COMPILATIONS_QUEUE_MAX: ${COMPILATIONS_QUEUE_MAX:-20}
+      COMPILATIONS_MAX_MO: ${COMPILATIONS_MAX_MO:-4096}
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:-}
+      MERCURE_INTERNAL_URL: ${MERCURE_INTERNAL_URL:-}
       # Politique de sécurité du contenu : 1 = signaler seulement (« CSP : … » dans les journaux), 0 = bloquer.
       CSP_REPORT_ONLY: ${CSP_REPORT_ONLY:-1}
       # Migrations de la base au démarrage (1, par défaut), ou jouées à part avant le `up` (0) : voir le README.

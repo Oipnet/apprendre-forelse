@@ -1,0 +1,34 @@
+{
+	"name": "@forelse/runtime-laravel-rust",
+	"version": "0.1.0",
+	"description": "Laravel Rust dans le navigateur : le code de l'apprenant compilé en WebAssembly par le serveur, exécuté dans un worker.",
+	"license": "AGPL-3.0-or-later",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./browser": "./src/browser/forelse.ts",
+		"./tests": "./bin/tests.ts",
+		"./package.json": "./package.json"
+	},
+	"scripts": {
+		"prepare:rust": "rust/preparer.sh",
+		"test": "vitest run tests/",
+		"typecheck": "tsc --noEmit",
+		"compilateur": "node bin/compilateur.ts"
+	},
+	"dependencies": {
+		"@bytecodealliance/jco": "1.42.0",
+		"@bytecodealliance/preview2-shim": "0.31.1",
+		"@forelse/runtime-contract": "file:../runtime-contract",
+		"fflate": "^0.8.3"
+	},
+	"devDependencies": {
+		"@types/node": "^24.19.2",
+		"typescript": "^7.0.2",
+		"vitest": "^5.0.5"
+	},
+	"forelse": {
+		"runtime": "./src/browser/forelse.ts"
+	}
+}

@@ -1,0 +1,197 @@
+/**
+ * Le service « compilateur » (deploy/compose.yaml) : prend les demandes que la plateforme dépose dans
+ * COMPILATIONS_DIR (voir platform/src/Compilation/CompilationStore.php), les compile une à une avec rust/compiler.sh
+ * et dépose le résultat à côté. Il tourne sans réseau, sans base et sans secrets : le code compilé est celui des
+ * apprenants. Plusieurs compilateurs peuvent partager le dossier : un renommage attribue chaque demande à un seul.
+ *
+ *     node bin/compilateur.ts                  le service
+ *     node bin/compilateur.ts --prechauffer D  compile le projet D une fois (app et tests), pour remplir le cache
+ *                                              de Cargo de l'image, puis s'arrête
+ *
+ * Variables : COMPILATIONS_DIR (/compilations), COMPILATEUR_ID (nom de la machine), COMPILATION_DELAI (secondes,
+ * 180), LARAVEL_RUST_PROJET (le projet Cargo de travail, inscriptible ; voir rust/compiler.sh).
+ */
+import { execFile } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, lstatSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+
+const RUST = fileURLToPath(new URL('../rust/', import.meta.url));
+const SCRIPT = join(RUST, 'compiler.sh');
+const DOSSIER = process.env.COMPILATIONS_DIR || '/compilations';
+const ID = (process.env.COMPILATEUR_ID || hostname()).replace(/[^A-Za-z0-9_.-]/g, '-');
+const DELAI_S = Number(process.env.COMPILATION_DELAI || 180);
+const PROJET = process.env.LARAVEL_RUST_PROJET;
+/** Le même motif que la plateforme (SourceGuard::CHEMIN) : vérifié de nouveau ici, au cas où. */
+const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
+
+type Quoi = 'app' | 'tests';
+type Etat = { etat: 'pret'; app?: string; tests?: Record<string, string>; duree: number } | { etat: 'erreur'; erreurs: string; provisoire?: boolean; duree: number };
+
+const journal = (texte: string) => process.stdout.write(`${new Date().toISOString()} [${ID}] ${texte}\n`);
+
+/** La version du compilateur : ce qui change le résultat d'une compilation (crates, correctifs, composant, jco). */
+function version(): string {
+	const empreinte = createHash('sha256');
+	const parcourir = (dossier: string) => {
+		for (const nom of readdirSync(dossier).sort()) {
+			if (['target', 'correctifs', 'src', 'database', 'tests', '.sysroot'].includes(nom) && dossier === join(RUST, 'projet')) continue;
+			const chemin = join(dossier, nom);
+			if (statSync(chemin).isDirectory()) parcourir(chemin);
+			else empreinte.update(chemin.slice(RUST.length)).update(readFileSync(chemin));
+		}
+	};
+	parcourir(join(RUST, 'projet'));
+	parcourir(join(RUST, 'correctifs'));
+	empreinte.update(readFileSync(SCRIPT));
+	empreinte.update(JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).dependencies['@bytecodealliance/jco']);
+	return empreinte.digest('hex').slice(0, 16);
+}
+
+/**
+ * Le projet Cargo de travail : une copie de rust/projet/ (sans les sources de l'apprenant), dans un dossier
+ * inscriptible, avec les crates corrigés par lien. Recopiée à chaque démarrage : une nouvelle image apporte peut-être
+ * un nouveau Cargo.lock, et le cache de Cargo (target/) qui vit à côté se met à jour tout seul.
+ */
+function preparerProjet(): void {
+	if (!PROJET) return;
+	const modele = join(RUST, 'projet');
+	mkdirSync(PROJET, { recursive: true });
+	for (const nom of readdirSync(modele)) {
+		if (['target', 'correctifs', 'src', 'database', 'tests'].includes(nom)) continue;
+		rmSync(join(PROJET, nom), { recursive: true, force: true });
+		cpSync(join(modele, nom), join(PROJET, nom), { recursive: true });
+	}
+	const lien = join(PROJET, 'correctifs');
+	if (existsSync(lien) || isLien(lien)) rmSync(lien, { recursive: true, force: true });
+	symlinkSync(join(modele, 'correctifs'), lien);
+}
+
+function isLien(chemin: string): boolean {
+	try {
+		return lstatSync(chemin).isSymbolicLink();
+	} catch {
+		return false;
+	}
+}
+
+function compiler(source: string, sortie: string, quoi: Quoi): Promise<{ code: number | null; tue: boolean }> {
+	return new Promise((resolve) => {
+		const enfant = execFile(SCRIPT, [source, sortie, quoi], { maxBuffer: 1 << 26, timeout: DELAI_S * 1000, killSignal: 'SIGKILL' }, (error) => {
+			resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, tue: enfant.killed || error?.signal === 'SIGKILL' });
+		});
+	});
+}
+
+/** Compile une demande dans un dossier temporaire, et dit ce qu'il en est. */
+async function traiter(fichiers: Record<string, string>, quoi: Quoi, sortie: string): Promise<Etat> {
+	const debut = Date.now();
+	const duree = () => Math.round((Date.now() - debut) / 100) / 10;
+	const source = join(sortie, '.source');
+	for (const [chemin, contenu] of Object.entries(fichiers)) {
+		if (!SOURCES.test(chemin) || chemin.includes('..') || typeof contenu !== 'string') return { etat: 'erreur', erreurs: `Fichier refusé : ${chemin}`, duree: duree() };
+		mkdirSync(dirname(join(source, chemin)), { recursive: true });
+		writeFileSync(join(source, chemin), contenu);
+	}
+	const { code, tue } = await compiler(source, sortie, quoi);
+	rmSync(source, { recursive: true, force: true });
+	if (tue) return { etat: 'erreur', erreurs: `La compilation a dépassé ${DELAI_S} secondes.`, provisoire: true, duree: duree() };
+	const erreurs = join(sortie, 'erreurs.txt');
+	if (code !== 0) {
+		// Code 1 avec erreurs.txt : le code ne compile pas, c'est définitif. Autre chose : la machine, provisoire.
+		if (code === 1 && existsSync(erreurs)) return { etat: 'erreur', erreurs: readFileSync(erreurs, 'utf8'), duree: duree() };
+		return { etat: 'erreur', erreurs: `Le compilateur a échoué (code ${code}).`, provisoire: true, duree: duree() };
+	}
+	precompresser(sortie);
+	if (quoi === 'app') return { etat: 'pret', app: 'app/app.js', duree: duree() };
+	const tests = Object.fromEntries(readdirSync(join(sortie, 'tests'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => [e.name, `tests/${e.name}/${e.name}.js`]));
+	return { etat: 'pret', tests, duree: duree() };
+}
+
+/** Une variante .gz de chaque fichier, que Caddy sert telle quelle (file_server precompressed) : ≈ 15 Mo → 5 Mo. */
+function precompresser(dossier: string): void {
+	for (const entree of readdirSync(dossier, { withFileTypes: true })) {
+		const chemin = join(dossier, entree.name);
+		if (entree.isDirectory()) precompresser(chemin);
+		else if (/\.(js|wasm)$/.test(entree.name)) writeFileSync(`${chemin}.gz`, gzipSync(readFileSync(chemin), { level: 6 }));
+	}
+}
+
+/** La plus ancienne demande que ce compilateur réussit à prendre, ou null. */
+function prendre(): { empreinte: string; fichier: string } | null {
+	const demandes = join(DOSSIER, 'demandes');
+	if (!existsSync(demandes)) return null;
+	const fichiers = readdirSync(demandes)
+		.filter((nom) => /^[0-9a-f]{64}\.json$/.test(nom))
+		.map((nom) => ({ nom, date: statSync(join(demandes, nom), { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
+		.sort((a, b) => a.date - b.date || a.nom.localeCompare(b.nom));
+	for (const { nom } of fichiers) {
+		const fichier = join(DOSSIER, 'en-cours', nom);
+		try {
+			renameSync(join(demandes, nom), fichier);
+			return { empreinte: nom.slice(0, -5), fichier };
+		} catch {
+			// un autre compilateur l'a prise
+		}
+	}
+	return null;
+}
+
+async function service(): Promise<void> {
+	preparerProjet();
+	const v = version();
+	for (const sous of ['demandes', 'en-cours', 'resultats', 'compilateurs']) mkdirSync(join(DOSSIER, sous), { recursive: true });
+	const battre = () => writeFileSync(join(DOSSIER, 'compilateurs', `${ID}.json`), JSON.stringify({ version: v, vu: Math.floor(Date.now() / 1000) }));
+	battre();
+	setInterval(battre, 5_000).unref();
+	journal(`prêt, version ${v}`);
+	let arret = false;
+	for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => {
+		arret = true;
+		rmSync(join(DOSSIER, 'compilateurs', `${ID}.json`), { force: true });
+	});
+	while (!arret) {
+		const demande = prendre();
+		if (!demande) {
+			await new Promise((r) => setTimeout(r, 250));
+			continue;
+		}
+		const final = join(DOSSIER, 'resultats', demande.empreinte);
+		const temporaire = join(DOSSIER, 'resultats', `.${demande.empreinte}.${randomBytes(4).toString('hex')}.tmp`);
+		let etat: Etat;
+		try {
+			const { quoi, fichiers } = JSON.parse(readFileSync(demande.fichier, 'utf8')) as { quoi: Quoi; fichiers: Record<string, string> };
+			mkdirSync(temporaire, { recursive: true });
+			etat = quoi === 'app' || quoi === 'tests' ? await traiter(fichiers, quoi, temporaire) : { etat: 'erreur', erreurs: 'Demande illisible.', duree: 0 };
+		} catch (error) {
+			etat = { etat: 'erreur', erreurs: `Demande illisible : ${error instanceof Error ? error.message : String(error)}`, provisoire: true, duree: 0 };
+		}
+		writeFileSync(join(temporaire, 'etat.json'), JSON.stringify(etat));
+		rmSync(join(temporaire, 'erreurs.txt'), { force: true });
+		rmSync(final, { recursive: true, force: true });
+		renameSync(temporaire, final);
+		rmSync(demande.fichier, { force: true });
+		journal(`${demande.empreinte.slice(0, 12)} : ${etat.etat} en ${etat.duree} s`);
+	}
+}
+
+/** Le cache chaud de l'image : le projet d'un environnement compilé une fois, app et tests. */
+async function prechauffer(projet: string): Promise<void> {
+	preparerProjet();
+	const sortie = join(DOSSIER, 'prechauffage');
+	rmSync(sortie, { recursive: true, force: true });
+	for (const quoi of ['app', 'tests'] as const) {
+		const { code } = await compiler(projet, sortie, quoi);
+		if (code !== 0) throw new Error(`Préchauffage (${quoi}) : code ${code}${existsSync(join(sortie, 'erreurs.txt')) ? `\n${readFileSync(join(sortie, 'erreurs.txt'), 'utf8')}` : ''}`);
+	}
+	rmSync(sortie, { recursive: true, force: true });
+	journal(`cache préparé, version ${version()}`);
+}
+
+const [option, valeur] = process.argv.slice(2);
+if (option === '--prechauffer') await prechauffer(valeur);
+else if (option === '--version') process.stdout.write(`${version()}\n`);
+else await service();

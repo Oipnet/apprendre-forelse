@@ -25,11 +25,15 @@ final readonly class FrameworkProfile
     public const string VITEST = 'vitest';
     /** Tests Go (fonctions TestXxx), lancés par le binaire du runtime Goravel sous Node. */
     public const string GOTEST = 'gotest';
+    /** Tests Rust (#[test], #[laravel::test]), compilés par Cargo et exécutés sous Node par le runtime Laravel Rust. */
+    public const string CARGOTEST = 'cargotest';
 
     /** Runtimes du navigateur : PHP compilé en WebAssembly, le simulateur Nuxt, Goravel compilé en WebAssembly. */
     public const string PHP_WASM = 'php-wasm';
     public const string NUXT_SIM = 'nuxt-sim';
     public const string GORAVEL_WASM = 'goravel-wasm';
+    /** Laravel Rust : compilé en wasm32-wasip2 par le serveur (API de compilation), exécuté dans le navigateur. */
+    public const string LARAVEL_RUST_WASM = 'laravel-rust-wasm';
 
     /**
      * « versionPackage » d'un projet sans framework : la version qui fait foi pour « version: » est celle de PHP,
@@ -121,6 +125,7 @@ final readonly class FrameworkProfile
             self::PHPUNIT => 'PHPUnit',
             self::VITEST => 'Vitest',
             self::GOTEST => 'go test',
+            self::CARGOTEST => 'cargo test',
             default => $this->testRunner,
         };
     }
