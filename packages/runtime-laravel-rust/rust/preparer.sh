@@ -38,8 +38,9 @@ for dossier in correctifs/*/; do
     cp -R "$dossier". "projet/correctifs/$crate/"
 done
 
-# Le reste des dépendances, pour compiler ensuite sans réseau.
-(cd projet && cargo fetch --quiet --target wasm32-wasip2 --config net.offline=false)
+# Le reste des dépendances, pour compiler ensuite sans réseau : pour toutes les cibles, car les macros et les
+# scripts de build se compilent pour la machine hôte, avec des dépendances que wasm32 n'a pas (core_detect…).
+(cd projet && cargo fetch --quiet --config net.offline=false)
 
 # SQLite (libsqlite3-sys) se compile en C : clang a besoin des en-têtes et de la libc de wasi. Celles de Debian
 # (paquet wasi-libc) sont rangées sous /usr/include/wasm32-wasi et /usr/lib/wasm32-wasi : on en fait une racine.
