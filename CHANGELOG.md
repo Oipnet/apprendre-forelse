@@ -21,7 +21,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
   `src/main.rs` et des tests `#[test]` dans `tests/`), pour le parcours « Rust pour les devs PHP ». Même runtime et
   même compilateur que Laravel Rust, avec un second projet Cargo sans dépendance (`rust/projet-rust/`, compilation
   en une seconde, ≈ 60 Ko de wasm) : l'API de compilation reçoit `projet: rust`, et l'aperçu montre la sortie du
-  programme. content:check passe le framework au module de test (`FORELSE_FRAMEWORK`).
+  programme. content:check passe le framework au module de test (`FORELSE_FRAMEWORK`). Un fichier `tests/*.rs` éditable compte
+  parmi les tests de l'apprenant (objectifs `own-tests` et mutants).
 
 ### Modifié
 

@@ -113,8 +113,9 @@ final readonly class Exercise
      */
     public function ownTests(): array
     {
-        // Classe PHPUnit (…Test.php) ou fichier Vitest (….test.ts, ….spec.ts) d'un projet Nuxt.
-        return array_values(array_filter($this->editablePaths(), static fn (string $path) => str_starts_with($path, 'tests/') && (str_ends_with($path, 'Test.php') || 1 === preg_match('/\.(test|spec)\.[cm]?[jt]sx?$/', $path))));
+        // Classe PHPUnit (…Test.php), fichier Vitest (….test.ts, ….spec.ts) d'un projet Nuxt, ou fichier de tests
+        // d'intégration Rust (tests/….rs, chacun compilé en programme de test par Cargo).
+        return array_values(array_filter($this->editablePaths(), static fn (string $path) => str_starts_with($path, 'tests/') && (str_ends_with($path, 'Test.php') || 1 === preg_match('/\.(test|spec)\.[cm]?[jt]sx?$/', $path) || 1 === preg_match('#^tests/[^/]+\.rs$#', $path))));
     }
 
     /**
