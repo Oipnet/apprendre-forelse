@@ -39,6 +39,7 @@
 	},
 	"overrides": {
 		"isomorphic-git": "^1.44.13",
+		"ws": "^8.23.0",
 		"monaco-editor": {
 			"dompurify": "$dompurify"
 		},
