@@ -53,7 +53,8 @@ describe.skipIf(!rustPret('rust'))('Rust sans framework compilé en wasm', () =>
 
 	it('lance les #[test] de tests/, un par instance, et donne le message de l\'assertion ratée', async () => {
 		const p = await project();
-		p.writeFile('tests/saluer.rs', `${p.readFile('tests/saluer.rs')}\n#[test]\nfn on_salue_en_anglais() {\n    assert_eq!(app::saluer("Ada"), "Hello, Ada!");\n}\n`);
+		// L'environnement n'a pas de tests : ceux des exercices remplacent sa bibliothèque.
+		p.writeFile('tests/saluer.rs', 'use app::saluer;\n\n#[test]\nfn on_salue_par_son_nom() {\n    assert_eq!(saluer("Léa"), "Bonjour, Léa !");\n}\n\n#[test]\nfn on_salue_en_anglais() {\n    assert_eq!(saluer("Ada"), "Hello, Ada!");\n}\n');
 		const resultat = await p.runTests();
 		const etats = Object.fromEntries(resultat.cases.map((c) => [c.name, c.status]));
 		expect(etats).toEqual({ on_salue_par_son_nom: 'passed', on_salue_en_anglais: 'failed' });
