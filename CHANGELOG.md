@@ -8,6 +8,13 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Modifié
+
+- **Symfony 8.2.0 stable pour les exercices 8.2** : les environnements `symfony-8-2-dev` et `symfony-8-2-doctrine-dev`
+  passent de 8.2.0-BETA1 à 8.2.0 (sortie du 27/11/2026), et le second à Doctrine ORM 3.8 et DoctrineBundle 3.4,
+  qu'exige le pont KeyManagement 8.2.0. Les identifiants ne changent pas (les exercices publiés les citent) ; seuls
+  les titres perdent « en développement ».
+
 ## 3.41.0 — 2026-11-30
 
 ### Ajouté
