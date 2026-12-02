@@ -2,7 +2,7 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 
 #[model]
-pub struct Coursier {
+pub struct Coureur {
     pub id: i64,
     pub nom: String,
     pub created_at: Timestamp,

@@ -16,8 +16,8 @@ final class SourceGuardTest extends TestCase
     {
         $this->assertNull(SourceGuard::refus([
             'src/routes/web.rs' => 'pub fn routes() {}',
-            'database/migrations/2026_12_01_000000_create_coursiers_table.rs' => '',
-            'tests/coursiers.rs' => '#[laravel::test] async fn ok(app: Application) {}',
+            'database/migrations/2026_12_01_000000_create_coureurs_table.rs' => '',
+            'tests/coureurs.rs' => '#[laravel::test] async fn ok(app: Application) {}',
         ]));
     }
 

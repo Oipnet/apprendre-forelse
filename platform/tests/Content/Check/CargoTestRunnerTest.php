@@ -17,7 +17,7 @@ final class CargoTestRunnerTest extends TestCase
             use laravel::testing::prelude::*;
 
             #[laravel::test]
-            async fn on_enregistre_un_coursier(app: Application) {}
+            async fn on_enregistre_un_coureur(app: Application) {}
 
             #[test]
             #[should_panic]
@@ -26,7 +26,7 @@ final class CargoTestRunnerTest extends TestCase
             async fn pas_un_test() {}
             RUST;
 
-        $this->assertTrue($runner->declares($code, 'on_enregistre_un_coursier'));
+        $this->assertTrue($runner->declares($code, 'on_enregistre_un_coureur'));
         $this->assertTrue($runner->declares($code, 'un_test_simple'));
         $this->assertFalse($runner->declares($code, 'pas_un_test'));
         $this->assertFalse($runner->declares($code, 'on_enregistre'));

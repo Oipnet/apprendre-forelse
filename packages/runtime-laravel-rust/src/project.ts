@@ -26,7 +26,7 @@ export interface Compilation {
 	ok: true;
 	/** Le module JS de l'aperçu (app/app.js), en URL. */
 	app?: string;
-	/** Un module JS par fichier de tests/ (« coursiers » → tests/coursiers/coursiers.js), en URL. */
+	/** Un module JS par fichier de tests/ (« coureurs » → tests/coureurs/coureurs.js), en URL. */
 	tests?: Record<string, string>;
 }
 

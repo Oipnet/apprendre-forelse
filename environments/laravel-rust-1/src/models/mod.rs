@@ -1,3 +1,3 @@
-mod coursier;
+mod coureur;
 
-pub use coursier::Coursier;
+pub use coureur::Coureur;

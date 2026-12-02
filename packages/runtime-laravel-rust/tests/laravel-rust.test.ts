@@ -34,13 +34,13 @@ describe.skipIf(!rustPret())('Laravel Rust compilé en wasm', () => {
 		const p = await project();
 		const accueil = await p.request({ method: 'GET', url: '/preview/abc/', headers: {} });
 		expect(accueil.status).toBe(200);
-		expect(text(accueil.body)).toContain('Coursiers');
+		expect(text(accueil.body)).toContain('Foulées');
 		// Sinon le navigateur refuse d'afficher l'aperçu, iframe d'une autre origine que la page.
 		expect(accueil.headers['x-frame-options']).toBeUndefined();
 		const json = { 'content-type': 'application/json', accept: 'application/json' };
-		const cree = await p.request({ method: 'POST', url: '/preview/abc/api/coursiers', headers: json, body: new TextEncoder().encode('{"nom":"Ada"}') });
+		const cree = await p.request({ method: 'POST', url: '/preview/abc/api/coureurs', headers: json, body: new TextEncoder().encode('{"nom":"Ada"}') });
 		expect(cree.status).toBe(201);
-		const liste = await p.request({ method: 'GET', url: '/preview/abc/api/coursiers', headers: json });
+		const liste = await p.request({ method: 'GET', url: '/preview/abc/api/coureurs', headers: json });
 		expect(JSON.parse(text(liste.body))[0].nom).toBe('Ada');
 		expect((await p.request({ method: 'GET', url: '/preview/abc/rien', headers: {} })).status).toBe(404);
 	});
@@ -55,10 +55,10 @@ describe.skipIf(!rustPret())('Laravel Rust compilé en wasm', () => {
 
 	it('lance les tests de l\'apprenant, un par instance, et donne le message de l\'assertion ratée', async () => {
 		const p = await project();
-		p.writeFile('tests/coursiers.rs', p.readFile('tests/coursiers.rs')!.replace('assert_json_path("0.nom", "Margot")', 'assert_json_path("0.nom", "Margaux")'));
+		p.writeFile('tests/coureurs.rs', p.readFile('tests/coureurs.rs')!.replace('assert_json_path("0.nom", "Margot")', 'assert_json_path("0.nom", "Margaux")'));
 		const resultat = await p.runTests();
 		const etats = Object.fromEntries(resultat.cases.map((c) => [c.name, c.status]));
-		expect(etats).toEqual({ on_enregistre_un_coursier: 'failed', un_nom_trop_court_est_refuse: 'passed', un_coursier_inconnu_renvoie_404: 'passed' });
+		expect(etats).toEqual({ on_enregistre_un_coureur: 'failed', un_nom_trop_court_est_refuse: 'passed', un_coureur_inconnu_renvoie_404: 'passed' });
 		expect(resultat.cases.find((c) => c.status === 'failed')!.summary).toContain('Margaux');
 	});
 });

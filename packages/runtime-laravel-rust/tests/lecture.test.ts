@@ -14,7 +14,7 @@ describe('la sortie JSON de libtest', () => {
 	});
 
 	it('n\'accepte comme sources que le code Rust des dossiers de l\'apprenant', () => {
-		expect(SOURCES.test('src/http/handlers/coursiers.rs')).toBe(true);
+		expect(SOURCES.test('src/http/handlers/coureurs.rs')).toBe(true);
 		expect(SOURCES.test('Cargo.toml')).toBe(false);
 		expect(SOURCES.test('build.rs')).toBe(false);
 		expect(SOURCES.test('runtime/composant.rs')).toBe(false);

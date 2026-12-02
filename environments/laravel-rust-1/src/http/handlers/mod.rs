@@ -1,1 +1,1 @@
-pub mod coursiers;
+pub mod coureurs;
