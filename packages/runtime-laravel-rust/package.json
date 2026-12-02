@@ -30,5 +30,8 @@
 	},
 	"forelse": {
 		"runtime": "./src/browser/forelse.ts"
+	},
+	"overrides": {
+		"tar": "^8.1.0"
 	}
 }
