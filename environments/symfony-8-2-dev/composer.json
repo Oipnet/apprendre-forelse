@@ -1,7 +1,7 @@
 {
     "type": "project",
     "license": "proprietary",
-    "minimum-stability": "dev",
+    "minimum-stability": "stable",
     "prefer-stable": true,
     "require": {
         "php": ">=8.4",
@@ -21,6 +21,7 @@
         "symfony/lock": "8.2.*",
         "symfony/messenger": "8.2.*",
         "symfony/property-access": "8.2.*",
+        "symfony/rate-limiter": "8.2.*",
         "symfony/runtime": "8.2.*",
         "symfony/security-bundle": "8.2.*",
         "symfony/serializer": "8.2.*",

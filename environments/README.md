@@ -36,7 +36,7 @@ résolvent ensemble, par un `composer require` dans une copie du projet verrouil
 bouge, et chaque paquet donne une archive de ce qu'il ajoute, dépendances comprises
 (`<id>.paquet.<paquet>.<empreinte>.zip`), avec le catalogue `<id>.paquets.json`. Ajouter un paquet au
 catalogue, c'est une ligne dans `paquets.json` (nom, contrainte de version, description en français et en
-anglais) ; pour Symfony, la contrainte d'un composant suit celle du projet (`8.1.*`). Le projet charge ces
+anglais) ; pour Symfony, la contrainte d'un composant suit celle du projet (`8.2.*`). Le projet charge ces
 archives par `.forelse/paquets.php`, déclaré dans les `files` de son autoload.
 
 Un environnement qui a Flex (`symfony/flex` dans son verrou) reçoit en plus les **recettes Flex** de chaque
@@ -66,7 +66,7 @@ Un `.archiveignore` dans un environnement (motifs `zip -x`, un par ligne) allèg
 
 ```yaml
 id: symfony-8
-title: Symfony 8.1 — Twig, PHPUnit
+title: Symfony 8.2 — Twig, PHPUnit
 php: '8.6'          # obligatoire, sauf pour un environnement sans PHP (Nuxt)
 framework: symfony  # symfony (défaut), laravel, docker, nuxt, goravel
 cache: [var/cache]  # facultatif : les caches à vider entre deux runs, si ceux du framework ne conviennent pas
@@ -102,7 +102,7 @@ le projet joué est la superposition de la chaîne, **du plus général au plus 
 # symfony-8-app/environment.yaml
 id: symfony-8-app
 extends: symfony-8
-title: Symfony 8.1 — Twig, Doctrine (SQLite), Form, Validator, Security…
+title: Symfony 8.2 — Twig, Doctrine (SQLite), Form, Validator, Security…
 ```
 
 `symfony-8-app` pesait 45 fichiers, dont 19 copies à l'octet près de `symfony-8` ; il en porte 26, et

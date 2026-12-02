@@ -3,5 +3,5 @@
 # Il prolonge symfony-8-doctrine : ne vivent ici que les fichiers qu'il remplace.
 id: symfony-8-doctrine-en
 extends: symfony-8-doctrine
-title: Symfony 8.1 (English) — Twig, Doctrine ORM (SQLite), PHPUnit
+title: Symfony 8.2 (English) — Twig, Doctrine ORM (SQLite), PHPUnit
 php: '8.6'

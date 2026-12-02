@@ -33,6 +33,8 @@ const NAMESPACES = [
     'PHPUnit\\Framework\\Assert',
     'PHPUnit\\Framework\\Attributes\\',
     'Symfony\\Component\\String\\Slugger\\',
+    'Symfony\\Component\\RateLimiter\\RateLimit',
+    'Symfony\\Component\\RateLimiter\\Event\\',
     // Doctrine (environnements qui l'embarquent ; absents ailleurs, simplement ignorés)
     'Doctrine\\ORM\\Mapping\\',
     'Doctrine\\ORM\\EntityManagerInterface',
