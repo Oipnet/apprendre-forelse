@@ -3,7 +3,7 @@
  * (bin/tests.ts) et les tests du paquet. Il faut Rust, la cible wasm32-wasip2, clang et les en-têtes wasi-libc,
  * et avoir lancé rust/preparer.sh une fois.
  */
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,20 +11,32 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Shim } from './hote.ts';
-import type { Chargeur, Compilateur, Compilation, EchecDeCompilation, Quoi } from './project.ts';
+import type { Chargeur, Compilateur, Compilation, EchecDeCompilation, Genre, Quoi } from './project.ts';
 
 const SCRIPT = fileURLToPath(new URL('../rust/compiler.sh', import.meta.url));
 
-export function rustPret(): boolean {
+/** Laravel Rust demande le projet préparé (crates corrigés) ; Rust sans framework, seulement Cargo et sa cible. */
+export function rustPret(genre: Genre = 'laravel-rust'): boolean {
+	if (genre === 'rust') return cibleWasi();
 	return existsSync(fileURLToPath(new URL('../rust/projet/correctifs', import.meta.url)));
+}
+
+function cibleWasi(): boolean {
+	try {
+		return execFileSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' }).split('\n').includes('wasm32-wasip2');
+	} catch {
+		return false;
+	}
 }
 
 /** Compile dans un dossier par contenu : le même code n'est compilé qu'une fois. Une compilation à la fois. */
 export class CompilateurLocal implements Compilateur {
 	private file: Promise<unknown> = Promise.resolve();
 	private readonly cache: string;
+	private readonly genre: Genre;
 
-	constructor(cache = join(tmpdir(), 'forelse-laravel-rust')) {
+	constructor(genre: Genre = 'laravel-rust', cache = join(tmpdir(), `forelse-${genre}`)) {
+		this.genre = genre;
 		this.cache = cache;
 	}
 
@@ -47,7 +59,7 @@ export class CompilateurLocal implements Compilateur {
 				writeFileSync(join(source, chemin), contenu);
 			}
 			const code = await new Promise<number>((resolve) => {
-				execFile(SCRIPT, [source, sortie, quoi], { maxBuffer: 1 << 26 }, (error) => resolve(error ? (typeof error.code === 'number' ? error.code : 1) : 0));
+				execFile(SCRIPT, [source, sortie, quoi, this.genre], { maxBuffer: 1 << 26 }, (error) => resolve(error ? (typeof error.code === 'number' ? error.code : 1) : 0));
 			});
 			if (code !== 0) {
 				const erreurs = join(sortie, 'erreurs.txt');

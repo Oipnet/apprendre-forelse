@@ -4,7 +4,7 @@
  * ce code a déjà été compilé, sinon par Mercure (le hub de FrankenPHP) quand le compilateur a fini. Si Mercure ne
  * répond pas, on interroge l'adresse de suivi toutes les deux secondes.
  */
-import type { Compilateur, Compilation, EchecDeCompilation, Quoi } from '../project.ts';
+import type { Compilateur, Compilation, EchecDeCompilation, Genre, Quoi } from '../project.ts';
 import type { Messages } from '../i18n/index.ts';
 
 /** Ce que répond le serveur, à la demande comme dans l'événement Mercure. */
@@ -19,10 +19,12 @@ const SUIVI_MS = 2_000;
 export class CompilateurServeur implements Compilateur {
 	private readonly url: string;
 	private readonly m: Messages;
+	private readonly genre: Genre;
 
-	constructor(url: string, m: Messages) {
+	constructor(url: string, m: Messages, genre: Genre = 'laravel-rust') {
 		this.url = url;
 		this.m = m;
+		this.genre = genre;
 	}
 
 	async compiler(fichiers: Record<string, string>, quoi: Quoi, onStatus?: (texte: string) => void): Promise<Compilation | EchecDeCompilation> {
@@ -30,7 +32,7 @@ export class CompilateurServeur implements Compilateur {
 		const reponse = await fetch(this.url, {
 			method: 'POST',
 			headers: { accept: 'application/json', 'content-type': 'application/json' },
-			body: JSON.stringify({ quoi, fichiers }),
+			body: JSON.stringify({ quoi, fichiers, projet: this.genre }),
 			credentials: 'same-origin',
 		});
 		const etat = await this.lire(reponse);

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Compile un projet Laravel Rust en composants WebAssembly prêts pour le navigateur.
+# Compile un projet Laravel Rust, ou Rust sans framework, en composants WebAssembly prêts pour le navigateur.
 #
-# Usage : rust/compiler.sh <fichiers de l'apprenant> <sortie> [app|tests|tout]
+# Usage : rust/compiler.sh <fichiers de l'apprenant> <sortie> [app|tests|tout] [laravel-rust|rust]
 #
 # Les fichiers de l'apprenant (src/, database/, tests/) sont posés dans projet/ (ou LARAVEL_RUST_PROJET, une copie
-# inscriptible, voir bin/compilateur.ts), à côté du Cargo.toml commun :
+# inscriptible, voir bin/compilateur.ts) pour Laravel Rust, dans projet-rust/ (ou RUST_PROJET) pour Rust sans
+# framework, à côté du Cargo.toml commun :
 # le cache de compilation (projet/target) sert d'un appel à l'autre, et seul le code de l'apprenant se recompile
 # (deux à trois secondes). Sortie :
-#   <sortie>/app/    le composant de l'aperçu, transpilé par jco (app.js + *.core.wasm)
+#   <sortie>/app/    le composant de l'aperçu, transpilé par jco (app.js + *.core.wasm) : l'application Laravel Rust
+#                    (export handle), ou le programme src/main.rs d'un projet Rust (export run, comme les tests)
 #   <sortie>/tests/  les tests (cargo test), transpilés de même
 #   <sortie>/erreurs.txt si la compilation échoue (code de sortie 1)
 set -euo pipefail
@@ -15,12 +17,21 @@ ICI="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$(cd "${1:?usage : compiler.sh <fichiers> <sortie> [app|tests|tout]}" && pwd)"
 SORTIE="$(mkdir -p "${2:?usage : compiler.sh <fichiers> <sortie> [app|tests|tout]}" && cd "$2" && pwd)"
 QUOI="${3:-tout}"
-PROJET="${LARAVEL_RUST_PROJET:-$ICI/projet}"
+GENRE="${4:-laravel-rust}"
+case "$GENRE" in
+    laravel-rust) PROJET="${LARAVEL_RUST_PROJET:-$ICI/projet}" ;;
+    rust) PROJET="${RUST_PROJET:-$ICI/projet-rust}" ;;
+    *) echo "Genre de projet inconnu : $GENRE" >&2; exit 2 ;;
+esac
 JCO="${JCO:-$ICI/../node_modules/.bin/jco}"
-# Le cache de Cargo : CARGO_TARGET_DIR s'il est donné, sinon target/ dans le projet.
+# Le cache de Cargo : CARGO_TARGET_DIR s'il est donné, sinon target/ dans le projet. Un projet Rust sans framework
+# garde le sien (target/ dans son projet) : ses crates « projet » et « app » ne doivent pas écraser ceux de Laravel Rust.
+if [ "$GENRE" = rust ]; then
+    export CARGO_TARGET_DIR="$PROJET/target"
+fi
 CIBLE="${CARGO_TARGET_DIR:-$PROJET/target}"
 
-[ -d "$PROJET/correctifs" ] || { echo "Projet non préparé : lancer rust/preparer.sh" >&2; exit 2; }
+[ "$GENRE" = rust ] || [ -d "$PROJET/correctifs" ] || { echo "Projet non préparé : lancer rust/preparer.sh" >&2; exit 2; }
 for dossier in src database tests; do
     rm -rf "${PROJET:?}/$dossier"
     [ -d "$SOURCE/$dossier" ] && cp -R "$SOURCE/$dossier" "$PROJET/$dossier"
@@ -43,9 +54,14 @@ compiler() {
 }
 
 if [ "$QUOI" != tests ]; then
-    compiler build --example composant
     rm -rf "$SORTIE/app"
-    "$JCO" transpile "$CIBLE/wasm32-wasip2/release/examples/composant.wasm" -o "$SORTIE/app" --name app --instantiation async --quiet
+    if [ "$GENRE" = rust ]; then
+        compiler build --bin app
+        "$JCO" transpile "$CIBLE/wasm32-wasip2/release/app.wasm" -o "$SORTIE/app" --name app --instantiation async --quiet
+    else
+        compiler build --example composant
+        "$JCO" transpile "$CIBLE/wasm32-wasip2/release/examples/composant.wasm" -o "$SORTIE/app" --name app --instantiation async --quiet
+    fi
 fi
 if [ "$QUOI" != app ]; then
     # --no-run donne le binaire de chaque fichier de tests/ ; on ne garde que les tests d'intégration (pas ceux de

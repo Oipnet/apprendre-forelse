@@ -22,7 +22,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * La compilation des runtimes que le navigateur ne sait pas compiler (Laravel Rust). Le code part dans la file du
+ * La compilation des runtimes que le navigateur ne sait pas compiler (Laravel Rust, Rust sans framework). Le code part dans la file du
  * service « compilateur » (voir App\Compilation\CompilationStore) ; la réponse donne le résultat s'il existe déjà,
  * sinon de quoi l'attendre : le sujet Mercure où le relais le publiera, et une adresse de suivi.
  * Contrat : packages/runtime-laravel-rust/src/browser/serveur.ts.
@@ -53,7 +53,9 @@ final class CompilationApiController extends AbstractController
         $payload = json_decode($request->getContent(), true);
         $quoi = \is_array($payload) ? ($payload['quoi'] ?? null) : null;
         $fichiers = \is_array($payload) ? ($payload['fichiers'] ?? null) : null;
-        if (!\in_array($quoi, ['app', 'tests'], true) || !\is_array($fichiers)) {
+        // Le projet Cargo que le compilateur assemble autour des fichiers : Laravel Rust, ou Rust sans framework.
+        $projet = \is_array($payload) ? ($payload['projet'] ?? CompilationStore::LARAVEL_RUST) : null;
+        if (!\in_array($quoi, ['app', 'tests'], true) || !\is_array($fichiers) || !\in_array($projet, CompilationStore::PROJETS, true)) {
             throw new BadRequestHttpException($this->translator->trans('api.compilation.demande_invalide', [], 'apprentissage'));
         }
         $refus = SourceGuard::refus($fichiers);
@@ -62,7 +64,7 @@ final class CompilationApiController extends AbstractController
         }
         /** @var array<string, string> $fichiers */
         $compilateur = $this->store->compilateur() ?? throw $this->indisponible();
-        $empreinte = CompilationStore::empreinte($compilateur['version'], $quoi, $fichiers);
+        $empreinte = CompilationStore::empreinte($compilateur['version'], $quoi, $fichiers, $projet);
 
         // Déjà compilé (le code de départ d'un exercice, une version déjà essayée), ou déjà dans la file : rien à payer.
         $etat = $this->status->of($empreinte);
@@ -76,7 +78,7 @@ final class CompilationApiController extends AbstractController
         if ($this->store->longueur() >= $this->queueMax) {
             throw new HttpException(Response::HTTP_SERVICE_UNAVAILABLE, $this->translator->trans('api.compilation.file_pleine', [], 'apprentissage'), headers: ['Retry-After' => '30']);
         }
-        $this->store->deposer($empreinte, $quoi, $fichiers);
+        $this->store->deposer($empreinte, $quoi, $fichiers, $projet);
 
         return $this->json($this->status->enCours($empreinte, $this->store->position($empreinte) ?? 1), Response::HTTP_ACCEPTED);
     }

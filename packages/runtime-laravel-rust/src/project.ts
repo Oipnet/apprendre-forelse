@@ -1,11 +1,14 @@
 /**
- * Un projet Laravel Rust : ses fichiers, la dernière compilation, et l'instance qui sert l'aperçu.
+ * Un projet Laravel Rust, ou Rust sans framework : ses fichiers, la dernière compilation, et ce qui sert l'aperçu.
  *
  * Contrairement à Goravel (framework compilé, code de l'apprenant interprété), Rust n'a pas d'interpréteur : tout
  * le projet est compilé en composant WebAssembly par un compilateur (le serveur dans le navigateur, Cargo en local
  * sous Node). Modifier un fichier Rust rend donc la compilation périmée : la requête suivante recompile (deux à
  * trois secondes, le reste du projet étant en cache), puis démarre une instance neuve. La base SQLite de l'aperçu
  * vit en mémoire dans l'instance : elle repart de zéro à chaque recompilation, migrations rejouées.
+ *
+ * Un projet Rust sans framework (environnement rust-1) n'a pas de serveur : son aperçu est la sortie du programme
+ * src/main.rs, relancé à chaque affichage, comme un `cargo run`. Ses tests sont des #[test] ordinaires.
  *
  * Partagé par le worker du playground et par le lanceur de content:check (bin/tests.ts) : même code, même verdict.
  */
@@ -20,6 +23,16 @@ export const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
 const HIDDEN = /^(target\/|\.git\/)/;
 
 export type Quoi = 'app' | 'tests';
+
+/**
+ * Ce que le compilateur assemble : une application Laravel Rust (Cargo.toml de rust/projet/) ou une bibliothèque Rust
+ * avec son programme (rust/projet-rust/). C'est l'identifiant du framework déclaré par l'environnement.
+ */
+export type Genre = 'laravel-rust' | 'rust';
+
+export function genreDe(framework: string | undefined): Genre {
+	return framework === 'rust' ? 'rust' : 'laravel-rust';
+}
 
 /** Une compilation réussie : où trouver les composants transpilés par jco. */
 export interface Compilation {
@@ -68,11 +81,18 @@ export interface ProjectOptions {
 	onStatus?: (text: string) => void;
 	/** La langue de la page (« en » sous /en) : celle des messages du runtime. */
 	locale?: string;
+	/** Laravel Rust (par défaut) ou Rust sans framework : décide de ce que montre l'aperçu. */
+	genre?: Genre;
+}
+
+/** Un projet Rust sans framework : son programme, à relancer pour chaque affichage de l'aperçu. */
+interface Programme {
+	programme: string;
 }
 
 export class LaravelRustProject {
 	private readonly files = new Map<string, string>();
-	private app: Promise<Application | EchecDeCompilation> | null = null;
+	private app: Promise<Application | Programme | EchecDeCompilation> | null = null;
 	private readonly basePath: string;
 	private readonly m: Messages;
 
@@ -119,6 +139,7 @@ export class LaravelRustProject {
 		const started = performance.now();
 		const app = await this.demarrer();
 		if (!app.ok) return this.pageErreur(app.erreurs, started);
+		if ('programme' in app) return this.pageProgramme(app.programme, started);
 		let url = request.url;
 		if (this.basePath && (url === this.basePath || url.startsWith(`${this.basePath}/`) || url.startsWith(`${this.basePath}?`))) {
 			url = url.slice(this.basePath.length) || '/';
@@ -166,10 +187,11 @@ export class LaravelRustProject {
 	private journal: string[] = [];
 
 	/** Compile si besoin, puis démarre une instance de l'aperçu (sa base est neuve). */
-	private demarrer(): Promise<{ ok: true; instance: Application } | EchecDeCompilation> {
+	private demarrer(): Promise<{ ok: true; instance: Application } | { ok: true; programme: string } | EchecDeCompilation> {
 		this.app ??= (async () => {
 			const compilation = await this.compilateur.compiler(this.sources(), 'app', this.options.onStatus);
 			if (!compilation.ok) return compilation;
+			if (this.options.genre === 'rust') return { programme: compilation.app! };
 			this.options.onStatus?.(this.m.compilation.loading);
 			this.journal = [];
 			const instance = await this.instancier(compilation.app!, ['app'], (ligne) => {
@@ -182,7 +204,29 @@ export class LaravelRustProject {
 			this.app = null;
 			throw error;
 		});
-		return this.app.then((app) => ('ok' in app && app.ok === false ? app : { ok: true as const, instance: app as Application }));
+		return this.app.then((app) => {
+			if ('ok' in app && app.ok === false) return app;
+			if ('programme' in app) return { ok: true as const, programme: app.programme };
+			return { ok: true as const, instance: app as Application };
+		});
+	}
+
+	/** L'aperçu d'un projet Rust sans framework : le programme lancé dans une instance neuve, et ce qu'il a écrit. */
+	private async pageProgramme(url: string, started: number): Promise<HttpResponse> {
+		const lignes: string[] = [];
+		const code = await this.lancer(url, ['app'], lignes);
+		this.journal = lignes.slice(-200);
+		for (const ligne of lignes) this.options.onOutput?.(`${ligne}\n`);
+		const echappe = (texte: string) => texte.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+		const sortie = lignes.join('\n');
+		const fin = code === 0 ? '' : `<p class="erreur">${echappe(this.m.programme.exit(code))}</p>`;
+		const html = `<!doctype html><html lang="${this.options.locale ?? 'fr'}"><meta charset="utf-8"><title>${this.m.programme.title}</title>`
+			+ '<style>body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}'
+			+ 'header{padding:.6rem 1rem;color:#94a3b8;font:13px ui-monospace,monospace;border-bottom:1px solid #1e293b}'
+			+ 'pre{margin:0;padding:1rem;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}'
+			+ '.vide{color:#64748b;font-style:italic}.erreur{margin:0;padding:.6rem 1rem;color:#fca5a5;border-top:1px solid #1e293b}</style>'
+			+ `<header>$ cargo run</header>${sortie ? `<pre>${echappe(sortie)}</pre>` : `<pre class="vide">${this.m.programme.empty}</pre>`}${fin}</html>`;
+		return { status: 200, headers: { 'content-type': ['text/html; charset=utf-8'] }, body: new TextEncoder().encode(html), durationMs: performance.now() - started };
 	}
 
 	private async instancier(url: string, args: string[], onOutput: (ligne: string) => void, environment: Record<string, string> = {}): Promise<Record<string, unknown>> {
@@ -226,13 +270,24 @@ export class LaravelRustProject {
 
 	/** Lance un programme (un fichier de tests) jusqu'au bout : faux s'il s'est arrêté sur un panic. */
 	private async executer(url: string, args: string[], lignes: string[]): Promise<boolean> {
-		const instance = await this.instancier(url, args, (ligne) => lignes.push(ligne), { RUSTC_BOOTSTRAP: '1' });
+		return (await this.lancer(url, args, lignes, { RUSTC_BOOTSTRAP: '1' })) !== null;
+	}
+
+	/**
+	 * Lance un programme WASI (export `run`) jusqu'au bout. Son code de sortie : 0, celui d'un `exit` (libtest sort
+	 * avec 101 quand un test échoue, un panic de `main` aussi), ou null s'il s'est arrêté net (panic=abort, trap).
+	 */
+	private async lancer(url: string, args: string[], lignes: string[], environment: Record<string, string> = {}): Promise<number | null> {
+		const instance = await this.instancier(url, args, (ligne) => lignes.push(ligne), environment);
 		try {
 			(instance.run as { run(): void }).run();
-			return true;
+			return 0;
 		} catch (error) {
-			// Une sortie de wasi (exit) n'est pas un plantage : libtest sort avec 101 quand un test échoue.
-			return typeof error === 'object' && error !== null && 'exitError' in error;
+			if (typeof error === 'object' && error !== null && 'exitError' in error) {
+				const code = (error as { code?: unknown }).code;
+				return typeof code === 'number' ? code : 1;
+			}
+			return null;
 		}
 	}
 

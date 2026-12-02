@@ -1,8 +1,8 @@
 /** Les textes du runtime Laravel Rust en français (la référence) : voir index.ts. */
 export const fr = {
 	boot: {
-		unpacking: 'Décompression du projet Laravel Rust',
-		starting: 'Démarrage de Laravel Rust',
+		unpacking: (nom: string) => `Décompression du projet ${nom}`,
+		starting: (nom: string) => `Démarrage de ${nom}`,
 		notStarted: 'Le runtime Laravel Rust n\'a pas démarré.',
 		archiveMissing: (status: number) => `Archive du projet introuvable (HTTP ${status}).`,
 	},
@@ -16,6 +16,11 @@ export const fr = {
 		http: (status: number) => `le serveur de compilation a répondu HTTP ${status}`,
 		session: 'Votre session a expiré : rechargez la page.',
 		panic: 'L\'application s\'est arrêtée sur une erreur (panic) :',
+	},
+	programme: {
+		title: 'Sortie du programme',
+		empty: 'Le programme n\'a rien affiché.',
+		exit: (code: number | null) => (code === null ? 'Le programme s\'est arrêté sur une erreur (panic).' : `Le programme s'est terminé avec le code ${code}.`),
 	},
 	tests: {
 		noOwnTest: 'Aucun de vos tests ne s\'est exécuté.',

@@ -1,0 +1,9 @@
+# Environnement d'exécution : un projet Rust sans framework (une bibliothèque, son programme et ses tests), servi par
+# le runtime laravel-rust-wasm (packages/runtime-laravel-rust). Ce dossier ne contient que le code de l'apprenant
+# (src/, tests/) : le serveur de compilation y ajoute son Cargo.toml (rust/projet-rust/, sans dépendance), compile en
+# wasm32-wasip2, et le navigateur exécute le résultat. L'aperçu montre la sortie de src/main.rs ; les tests sont des
+# #[test] de tests/. Empaqueté par environments/bin/build-env.sh.
+id: rust-1
+title: Rust — bibliothèque standard, programme et tests
+framework: rust
+cache: []

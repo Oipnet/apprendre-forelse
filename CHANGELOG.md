@@ -17,6 +17,11 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
   publie la fin des compilations sur le hub Mercure de FrankenPHP. Éteint par défaut : profil Compose `laravel-rust`
   (et `laravel-rust-2` pour un second compilateur), `MERCURE_JWT_SECRET` pour le hub. Tests Rust reconnus par
   content:check (`cargotest`).
+- **Rust sans framework** : profil `rust` et environnement `rust-1` (une bibliothèque `src/lib.rs`, son programme
+  `src/main.rs` et des tests `#[test]` dans `tests/`), pour le parcours « Rust pour les devs PHP ». Même runtime et
+  même compilateur que Laravel Rust, avec un second projet Cargo sans dépendance (`rust/projet-rust/`, compilation
+  en une seconde, ≈ 60 Ko de wasm) : l'API de compilation reçoit `projet: rust`, et l'aperçu montre la sortie du
+  programme. content:check passe le framework au module de test (`FORELSE_FRAMEWORK`).
 
 ### Modifié
 

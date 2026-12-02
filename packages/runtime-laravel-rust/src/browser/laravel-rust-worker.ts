@@ -7,7 +7,7 @@ import { unzipSync } from 'fflate';
 import { serveRuntime, type BootProgress, type EnvironmentSpec, type HttpRequest, type HttpResponse, type Runtime } from '@forelse/runtime-contract';
 import type { Shim } from '../hote.ts';
 import { catalogue, type Messages } from '../i18n/index.ts';
-import { LaravelRustProject, type Chargeur } from '../project.ts';
+import { LaravelRustProject, genreDe, type Chargeur } from '../project.ts';
 import { CompilateurServeur } from './serveur.ts';
 
 let project: LaravelRustProject | undefined;
@@ -41,18 +41,22 @@ const api: Runtime = {
 	async boot(env: EnvironmentSpec, onProgress?: (p: BootProgress) => void) {
 		m = catalogue(env.options?.locale);
 		progression = onProgress;
-		onProgress?.({ step: 'download', ratio: null, label: m.boot.unpacking });
+		// Le même runtime sert Laravel Rust et Rust sans framework (rust-1) : seul le projet Cargo du serveur change.
+		const genre = genreDe(env.framework?.id);
+		const nom = genre === 'rust' ? 'Rust' : 'Laravel Rust';
+		onProgress?.({ step: 'download', ratio: null, label: m.boot.unpacking(nom) });
 		const archive = await fetch(env.archiveUrl).then((r) => {
 			if (!r.ok) throw new Error(m.boot.archiveMissing(r.status));
 			return r.arrayBuffer();
 		});
 		const files = Object.fromEntries(Object.entries(unzipSync(new Uint8Array(archive))).filter(([path]) => !path.endsWith('/')));
-		onProgress?.({ step: 'boot', ratio: null, label: m.boot.starting });
+		onProgress?.({ step: 'boot', ratio: null, label: m.boot.starting(nom) });
 		// L'adresse de compilation vient de la page (elle dépend de la langue : /en/api/compilation).
 		const url = env.options?.compilationUrl ?? new URL('/api/compilation', self.location.href).href;
-		project = new LaravelRustProject(new CompilateurServeur(url, m), chargeur, shim as unknown as Shim, files, {
+		project = new LaravelRustProject(new CompilateurServeur(url, m, genre), chargeur, shim as unknown as Shim, files, {
 			basePath: env.previewBasePath,
 			locale: env.options?.locale,
+			genre,
 			onStatus: (label) => progression?.({ step: 'boot', ratio: null, label }),
 		});
 	},

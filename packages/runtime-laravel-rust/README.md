@@ -22,6 +22,15 @@ Le navigateur ne sait pas compiler du Rust : **le serveur compile, le navigateur
 5. Les tests (`#[laravel::test]`) sont compilés en un composant par fichier ; chaque test tourne dans une instance
    neuve (panic=abort en wasm). content:check fait la même chose sous Node (`bin/tests.ts`), avec Cargo local.
 
+## Rust sans framework (`rust-1`)
+
+Le profil `rust` et l'environnement `environments/rust-1` passent par ce même runtime : le worker envoie
+`projet: rust` à l'API, et le compilateur assemble les fichiers avec `rust/projet-rust/` (aucune dépendance, une
+seconde de compilation, ≈ 60 Ko de wasm) au lieu de `rust/projet/`. L'aperçu est la sortie de `src/main.rs`, relancé à
+chaque affichage ; les tests sont les `#[test]` de `tests/`, un composant par fichier comme pour Laravel Rust. Il
+suffit de Rust et de la cible `wasm32-wasip2` (pas de `prepare:rust`). Limite : WASI 0.2 ne transmet qu'un succès ou
+un échec, un `exit(3)` arrive en code 1.
+
 ## Les correctifs
 
 Laravel Rust et ses dépendances ne visent pas wasm : 12 crates sont rapiécés (`rust/correctifs/`, fichiers posés

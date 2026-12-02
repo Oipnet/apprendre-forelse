@@ -21,8 +21,8 @@ final class FrameworkRegistryTest extends TestCase
     {
         $registry = new FrameworkRegistry();
 
-        $this->assertSame(['symfony', 'laravel', 'docker', 'nuxt', 'php', 'goravel', 'laravel-rust'], $registry->ids());
-        $this->assertSame(['symfony' => 'Symfony', 'laravel' => 'Laravel', 'docker' => 'Docker', 'nuxt' => 'Nuxt', 'php' => 'PHP', 'goravel' => 'Goravel', 'laravel-rust' => 'Laravel Rust'], $registry->labels());
+        $this->assertSame(['symfony', 'laravel', 'docker', 'nuxt', 'php', 'goravel', 'laravel-rust', 'rust'], $registry->ids());
+        $this->assertSame(['symfony' => 'Symfony', 'laravel' => 'Laravel', 'docker' => 'Docker', 'nuxt' => 'Nuxt', 'php' => 'PHP', 'goravel' => 'Goravel', 'laravel-rust' => 'Laravel Rust', 'rust' => 'Rust'], $registry->labels());
         $this->assertSame('symfony', $registry->default()->id);
     }
 
@@ -41,7 +41,7 @@ final class FrameworkRegistryTest extends TestCase
     public function testUnFrameworkInconnuEstSignaleAvecLaListe(): void
     {
         $this->expectException(ContentException::class);
-        $this->expectExceptionMessage('Framework « rails » inconnu (symfony, laravel, docker, nuxt, php, goravel, laravel-rust)');
+        $this->expectExceptionMessage('Framework « rails » inconnu (symfony, laravel, docker, nuxt, php, goravel, laravel-rust, rust)');
         (new FrameworkRegistry())->get('rails');
     }
 
