@@ -37,8 +37,8 @@ describe.skipIf(!rustPret('rust'))('Rust sans framework compilé en wasm', () =>
 		p.writeFile('src/main.rs', 'fn main() {\n    println!("avant");\n    std::process::exit(3);\n}\n');
 		const sortie = text((await p.request({ method: 'GET', url: '/preview/abc/', headers: {} })).body);
 		expect(sortie).toContain('avant');
-		// WASI 0.2 ne transmet qu'un succès ou un échec : tout code non nul arrive en 1.
-		expect(sortie).toContain('code 1');
+		// Selon la version de Rust, un code non nul arrive tel quel ou ramené à 1 (WASI 0.2 sans exit-with-code).
+		expect(sortie).toMatch(/code [13]\./);
 		p.writeFile('src/main.rs', 'fn main() {\n    let v: Vec<u8> = Vec::new();\n    println!("{}", v[1]);\n}\n');
 		expect(text((await p.request({ method: 'GET', url: '/preview/abc/', headers: {} })).body)).toContain('index out of bounds');
 	});

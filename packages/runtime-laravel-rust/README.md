@@ -28,8 +28,8 @@ Le profil `rust` et l'environnement `environments/rust-1` passent par ce même r
 `projet: rust` à l'API, et le compilateur assemble les fichiers avec `rust/projet-rust/` (aucune dépendance, une
 seconde de compilation, ≈ 60 Ko de wasm) au lieu de `rust/projet/`. L'aperçu est la sortie de `src/main.rs`, relancé à
 chaque affichage ; les tests sont les `#[test]` de `tests/`, un composant par fichier comme pour Laravel Rust. Il
-suffit de Rust et de la cible `wasm32-wasip2` (pas de `prepare:rust`). Limite : WASI 0.2 ne transmet qu'un succès ou
-un échec, un `exit(3)` arrive en code 1.
+suffit de Rust et de la cible `wasm32-wasip2` (pas de `prepare:rust`). Limite : selon la version de Rust, un `exit(3)`
+arrive en code 3 ou ramené à 1 (WASI 0.2 sans `exit-with-code`).
 
 ## Les correctifs
 
