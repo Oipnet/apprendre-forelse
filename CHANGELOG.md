@@ -17,6 +17,11 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 - **Symfony 8.2 pour tous les environnements Symfony** : `symfony-8` (et ceux qui le prolongent : `-app`, `-doctrine`, le
   bac à sable, `-easyadmin`, leurs versions anglaises), `symfony-8-ia` et `securite-boutique` passent de 8.1 à 8.2.0,
   ainsi que le catalogue de paquets du bac à sable Symfony. Le mentor parle de Symfony 8.2.
+- **RateLimiter dans `symfony-8-2-dev`** (`symfony/rate-limiter` 8.2.0), pour les exercices sur `#[RateLimit]`.
+
+### Sécurité
+
+- **ws 8.23.0** dans le playground (surcharge npm) : GHSA-37g9-w4hg-h9qr (épuisement mémoire par réponses pong) bloquait l'audit npm de la CI.
 
 ## 3.41.0 — 2026-11-30
 
