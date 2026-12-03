@@ -9,6 +9,7 @@ use App\Content\Framework\Profiles\LaravelRustProfile;
 use App\Content\Framework\Profiles\LaravelProfile;
 use App\Content\Framework\Profiles\NuxtProfile;
 use App\Content\Framework\Profiles\PhpProfile;
+use App\Content\Framework\Profiles\RustProfile;
 use App\Content\Framework\Profiles\SymfonyProfile;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
@@ -91,6 +92,6 @@ final class FrameworkRegistry
     /** @return list<FrameworkProfileProvider> */
     private static function builtin(): array
     {
-        return [new SymfonyProfile(), new LaravelProfile(), new DockerProfile(), new NuxtProfile(), new PhpProfile(), new GoravelProfile(), new LaravelRustProfile()];
+        return [new SymfonyProfile(), new LaravelProfile(), new DockerProfile(), new NuxtProfile(), new PhpProfile(), new GoravelProfile(), new LaravelRustProfile(), new RustProfile()];
     }
 }

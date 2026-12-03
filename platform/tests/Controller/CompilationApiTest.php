@@ -56,7 +56,7 @@ final class CompilationApiTest extends WebTestCase
         $this->assertSame(1, $reponse['position']);
         $empreinte = basename($reponse['suivi']);
         $demande = json_decode((string) file_get_contents($this->dossier.'/demandes/'.$empreinte.'.json'), true);
-        $this->assertSame(['quoi' => 'app', 'fichiers' => self::FICHIERS], $demande, 'Le compilateur reçoit le code tel quel.');
+        $this->assertSame(['quoi' => 'app', 'projet' => 'laravel-rust', 'fichiers' => self::FICHIERS], $demande, 'Le compilateur reçoit le code tel quel.');
 
         // Le compilateur la prend, puis dépose le résultat : le suivi le donne, avec l'adresse des fichiers.
         mkdir($this->dossier.'/en-cours');
@@ -82,6 +82,22 @@ final class CompilationApiTest extends WebTestCase
         $this->assertSame('erreur', $reponse['etat']);
         $this->assertStringContainsString('src/lib.rs:1:1', $reponse['erreurs']);
         $this->assertDirectoryDoesNotExist($this->dossier.'/demandes');
+    }
+
+    /** Rust sans framework : le même code, autour d'un autre Cargo.toml, est une autre compilation. */
+    public function testUnProjetRustSansFrameworkEstUneAutreCompilation(): void
+    {
+        $this->battre();
+        $laravel = $this->json($this->client, 'POST', '/api/compilation', ['quoi' => 'app', 'fichiers' => self::FICHIERS]);
+        $rust = $this->json($this->client, 'POST', '/api/compilation', ['quoi' => 'app', 'projet' => 'rust', 'fichiers' => self::FICHIERS]);
+
+        $this->assertResponseStatusCodeSame(202);
+        $this->assertNotSame($laravel['suivi'], $rust['suivi']);
+        $demande = json_decode((string) file_get_contents($this->dossier.'/demandes/'.basename($rust['suivi']).'.json'), true);
+        $this->assertSame('rust', $demande['projet']);
+
+        $this->json($this->client, 'POST', '/api/compilation', ['quoi' => 'app', 'projet' => 'rails', 'fichiers' => self::FICHIERS]);
+        $this->assertResponseStatusCodeSame(400);
     }
 
     public function testUnFichierHorsDuProjetEstRefuse(): void

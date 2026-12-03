@@ -5,11 +5,14 @@
  * apprenants. Plusieurs compilateurs peuvent partager le dossier : un renommage attribue chaque demande à un seul.
  *
  *     node bin/compilateur.ts                  le service
- *     node bin/compilateur.ts --prechauffer D  compile le projet D une fois (app et tests), pour remplir le cache
- *                                              de Cargo de l'image, puis s'arrête
+ *     node bin/compilateur.ts --prechauffer D [G]  compile le projet D (genre G : laravel-rust, par défaut, ou
+ *                                              rust) une fois, app et tests, pour remplir le cache de Cargo de
+ *                                              l'image, puis s'arrête
+ *
+ * Une demande dit son genre (`projet`) : laravel-rust (rust/projet/) ou rust, sans framework (rust/projet-rust/).
  *
  * Variables : COMPILATIONS_DIR (/compilations), COMPILATEUR_ID (nom de la machine), COMPILATION_DELAI (secondes,
- * 180), LARAVEL_RUST_PROJET (le projet Cargo de travail, inscriptible ; voir rust/compiler.sh).
+ * 180), LARAVEL_RUST_PROJET et RUST_PROJET (les projets Cargo de travail, inscriptibles ; voir rust/compiler.sh).
  */
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,11 +27,16 @@ const SCRIPT = join(RUST, 'compiler.sh');
 const DOSSIER = process.env.COMPILATIONS_DIR || '/compilations';
 const ID = (process.env.COMPILATEUR_ID || hostname()).replace(/[^A-Za-z0-9_.-]/g, '-');
 const DELAI_S = Number(process.env.COMPILATION_DELAI || 180);
-const PROJET = process.env.LARAVEL_RUST_PROJET;
+/** Le projet Cargo modèle (dans l'image) et sa copie de travail inscriptible, pour chaque genre. */
+const PROJETS = {
+	'laravel-rust': { modele: join(RUST, 'projet'), travail: process.env.LARAVEL_RUST_PROJET },
+	rust: { modele: join(RUST, 'projet-rust'), travail: process.env.RUST_PROJET },
+} as const;
 /** Le même motif que la plateforme (SourceGuard::CHEMIN) : vérifié de nouveau ici, au cas où. */
 const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
 
 type Quoi = 'app' | 'tests';
+type Genre = keyof typeof PROJETS;
 type Etat = { etat: 'pret'; app?: string; tests?: Record<string, string>; duree: number } | { etat: 'erreur'; erreurs: string; provisoire?: boolean; duree: number };
 
 const journal = (texte: string) => process.stdout.write(`${new Date().toISOString()} [${ID}] ${texte}\n`);
@@ -38,13 +46,13 @@ function version(): string {
 	const empreinte = createHash('sha256');
 	const parcourir = (dossier: string) => {
 		for (const nom of readdirSync(dossier).sort()) {
-			if (['target', 'correctifs', 'src', 'database', 'tests', '.sysroot'].includes(nom) && dossier === join(RUST, 'projet')) continue;
+			if (['target', 'correctifs', 'src', 'database', 'tests', '.sysroot'].includes(nom) && Object.values(PROJETS).some((p) => p.modele === dossier)) continue;
 			const chemin = join(dossier, nom);
 			if (statSync(chemin).isDirectory()) parcourir(chemin);
 			else empreinte.update(chemin.slice(RUST.length)).update(readFileSync(chemin));
 		}
 	};
-	parcourir(join(RUST, 'projet'));
+	for (const projet of Object.values(PROJETS)) parcourir(projet.modele);
 	parcourir(join(RUST, 'correctifs'));
 	empreinte.update(readFileSync(SCRIPT));
 	empreinte.update(JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).dependencies['@bytecodealliance/jco']);
@@ -52,22 +60,24 @@ function version(): string {
 }
 
 /**
- * Le projet Cargo de travail : une copie de rust/projet/ (sans les sources de l'apprenant), dans un dossier
- * inscriptible, avec les crates corrigés par lien. Recopiée à chaque démarrage : une nouvelle image apporte peut-être
- * un nouveau Cargo.lock, et le cache de Cargo (target/) qui vit à côté se met à jour tout seul.
+ * Les projets Cargo de travail : une copie de rust/projet/ et de rust/projet-rust/ (sans les sources de l'apprenant),
+ * dans un dossier inscriptible, avec les crates corrigés par lien. Recopiées à chaque démarrage : une nouvelle image
+ * apporte peut-être un nouveau Cargo.lock, et le cache de Cargo (target/) qui vit à côté se met à jour tout seul.
  */
-function preparerProjet(): void {
-	if (!PROJET) return;
-	const modele = join(RUST, 'projet');
-	mkdirSync(PROJET, { recursive: true });
-	for (const nom of readdirSync(modele)) {
-		if (['target', 'correctifs', 'src', 'database', 'tests'].includes(nom)) continue;
-		rmSync(join(PROJET, nom), { recursive: true, force: true });
-		cpSync(join(modele, nom), join(PROJET, nom), { recursive: true });
+function preparerProjets(): void {
+	for (const { modele, travail } of Object.values(PROJETS)) {
+		if (!travail) continue;
+		mkdirSync(travail, { recursive: true });
+		for (const nom of readdirSync(modele)) {
+			if (['target', 'correctifs', 'src', 'database', 'tests'].includes(nom)) continue;
+			rmSync(join(travail, nom), { recursive: true, force: true });
+			cpSync(join(modele, nom), join(travail, nom), { recursive: true });
+		}
+		if (!existsSync(join(modele, 'correctifs'))) continue;
+		const lien = join(travail, 'correctifs');
+		if (existsSync(lien) || isLien(lien)) rmSync(lien, { recursive: true, force: true });
+		symlinkSync(join(modele, 'correctifs'), lien);
 	}
-	const lien = join(PROJET, 'correctifs');
-	if (existsSync(lien) || isLien(lien)) rmSync(lien, { recursive: true, force: true });
-	symlinkSync(join(modele, 'correctifs'), lien);
 }
 
 function isLien(chemin: string): boolean {
@@ -78,16 +88,16 @@ function isLien(chemin: string): boolean {
 	}
 }
 
-function compiler(source: string, sortie: string, quoi: Quoi): Promise<{ code: number | null; tue: boolean }> {
+function compiler(source: string, sortie: string, quoi: Quoi, genre: Genre): Promise<{ code: number | null; tue: boolean }> {
 	return new Promise((resolve) => {
-		const enfant = execFile(SCRIPT, [source, sortie, quoi], { maxBuffer: 1 << 26, timeout: DELAI_S * 1000, killSignal: 'SIGKILL' }, (error) => {
+		const enfant = execFile(SCRIPT, [source, sortie, quoi, genre], { maxBuffer: 1 << 26, timeout: DELAI_S * 1000, killSignal: 'SIGKILL' }, (error) => {
 			resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, tue: enfant.killed || error?.signal === 'SIGKILL' });
 		});
 	});
 }
 
 /** Compile une demande dans un dossier temporaire, et dit ce qu'il en est. */
-async function traiter(fichiers: Record<string, string>, quoi: Quoi, sortie: string): Promise<Etat> {
+async function traiter(fichiers: Record<string, string>, quoi: Quoi, genre: Genre, sortie: string): Promise<Etat> {
 	const debut = Date.now();
 	const duree = () => Math.round((Date.now() - debut) / 100) / 10;
 	const source = join(sortie, '.source');
@@ -96,7 +106,7 @@ async function traiter(fichiers: Record<string, string>, quoi: Quoi, sortie: str
 		mkdirSync(dirname(join(source, chemin)), { recursive: true });
 		writeFileSync(join(source, chemin), contenu);
 	}
-	const { code, tue } = await compiler(source, sortie, quoi);
+	const { code, tue } = await compiler(source, sortie, quoi, genre);
 	rmSync(source, { recursive: true, force: true });
 	if (tue) return { etat: 'erreur', erreurs: `La compilation a dépassé ${DELAI_S} secondes.`, provisoire: true, duree: duree() };
 	const erreurs = join(sortie, 'erreurs.txt');
@@ -141,7 +151,7 @@ function prendre(): { empreinte: string; fichier: string } | null {
 }
 
 async function service(): Promise<void> {
-	preparerProjet();
+	preparerProjets();
 	const v = version();
 	for (const sous of ['demandes', 'en-cours', 'resultats', 'compilateurs']) mkdirSync(join(DOSSIER, sous), { recursive: true });
 	const battre = () => writeFileSync(join(DOSSIER, 'compilateurs', `${ID}.json`), JSON.stringify({ version: v, vu: Math.floor(Date.now() / 1000) }));
@@ -163,9 +173,11 @@ async function service(): Promise<void> {
 		const temporaire = join(DOSSIER, 'resultats', `.${demande.empreinte}.${randomBytes(4).toString('hex')}.tmp`);
 		let etat: Etat;
 		try {
-			const { quoi, fichiers } = JSON.parse(readFileSync(demande.fichier, 'utf8')) as { quoi: Quoi; fichiers: Record<string, string> };
+			const { quoi, fichiers, projet = 'laravel-rust' } = JSON.parse(readFileSync(demande.fichier, 'utf8')) as { quoi: Quoi; fichiers: Record<string, string>; projet?: string };
 			mkdirSync(temporaire, { recursive: true });
-			etat = quoi === 'app' || quoi === 'tests' ? await traiter(fichiers, quoi, temporaire) : { etat: 'erreur', erreurs: 'Demande illisible.', duree: 0 };
+			etat = (quoi === 'app' || quoi === 'tests') && Object.hasOwn(PROJETS, projet)
+				? await traiter(fichiers, quoi, projet as Genre, temporaire)
+				: { etat: 'erreur', erreurs: 'Demande illisible.', duree: 0 };
 		} catch (error) {
 			etat = { etat: 'erreur', erreurs: `Demande illisible : ${error instanceof Error ? error.message : String(error)}`, provisoire: true, duree: 0 };
 		}
@@ -179,19 +191,22 @@ async function service(): Promise<void> {
 }
 
 /** Le cache chaud de l'image : le projet d'un environnement compilé une fois, app et tests. */
-async function prechauffer(projet: string): Promise<void> {
-	preparerProjet();
+async function prechauffer(projet: string, genre: Genre): Promise<void> {
+	preparerProjets();
 	const sortie = join(DOSSIER, 'prechauffage');
 	rmSync(sortie, { recursive: true, force: true });
 	for (const quoi of ['app', 'tests'] as const) {
-		const { code } = await compiler(projet, sortie, quoi);
+		const { code } = await compiler(projet, sortie, quoi, genre);
 		if (code !== 0) throw new Error(`Préchauffage (${quoi}) : code ${code}${existsSync(join(sortie, 'erreurs.txt')) ? `\n${readFileSync(join(sortie, 'erreurs.txt'), 'utf8')}` : ''}`);
 	}
 	rmSync(sortie, { recursive: true, force: true });
-	journal(`cache préparé, version ${version()}`);
+	journal(`cache ${genre} préparé, version ${version()}`);
 }
 
-const [option, valeur] = process.argv.slice(2);
-if (option === '--prechauffer') await prechauffer(valeur);
+const [option, valeur, genre = 'laravel-rust'] = process.argv.slice(2);
+if (option === '--prechauffer') {
+	if (!Object.hasOwn(PROJETS, genre)) throw new Error(`Genre inconnu : ${genre}`);
+	await prechauffer(valeur, genre as Genre);
+}
 else if (option === '--version') process.stdout.write(`${version()}\n`);
 else await service();

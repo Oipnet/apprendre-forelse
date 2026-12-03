@@ -341,6 +341,9 @@ playground:
         laravel_rust:
             demarrage: "Laravel Rust tourne dans votre navigateur : votre code Rust est compilé en WebAssembly sur nos serveurs, puis exécuté chez vous. La première compilation prend quelques secondes."
             decompression: Décompression du projet Laravel Rust
+        rust:
+            demarrage: "Votre code Rust est compilé en WebAssembly sur nos serveurs, puis exécuté dans votre navigateur. L'aperçu montre ce qu'affiche le programme (src/main.rs)."
+            decompression: Décompression du projet Rust
 
 # Le bac à sable (scratch/, App\Scratch) : un projet vierge, sans objectif, que l'on partage par un lien.
 bac_a_sable:

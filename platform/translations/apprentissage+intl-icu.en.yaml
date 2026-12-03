@@ -303,6 +303,9 @@ playground:
         laravel_rust:
             demarrage: "Laravel Rust runs in your browser: your Rust code is compiled to WebAssembly on our servers, then run on your machine. The first build takes a few seconds."
             decompression: Unpacking the Laravel Rust project
+        rust:
+            demarrage: "Your Rust code is compiled to WebAssembly on our servers, then run in your browser. The preview shows what the program (src/main.rs) prints."
+            decompression: Unpacking the Rust project
 
 # The playground (scratch/, App\Scratch): a blank project, with no objective, shared by a link.
 bac_a_sable:

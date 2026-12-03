@@ -8,7 +8,7 @@ use Symfony\Component\Filesystem\Filesystem;
 /**
  * Le dossier partagé avec le service « compilateur » (packages/runtime-laravel-rust/bin/compilateur.ts), qui n'a ni
  * base, ni réseau, ni secrets : c'est lui, la file d'attente. Une compilation est désignée par l'empreinte de ce
- * qu'elle compile (version du compilateur, app ou tests, fichiers) : le même code n'est compilé qu'une fois.
+ * qu'elle compile (version du compilateur, projet, app ou tests, fichiers) : le même code n'est compilé qu'une fois.
  *
  *     demandes/<empreinte>.json     déposée ici (quoi, fichiers), du plus ancien au plus récent
  *     en-cours/<empreinte>.json     prise par un compilateur (renommage : un seul la prend)
@@ -19,6 +19,11 @@ use Symfony\Component\Filesystem\Filesystem;
  */
 final readonly class CompilationStore
 {
+    /** Les projets Cargo du compilateur (packages/runtime-laravel-rust/rust/projet et projet-rust). */
+    public const string LARAVEL_RUST = 'laravel-rust';
+    public const string RUST = 'rust';
+    public const array PROJETS = [self::LARAVEL_RUST, self::RUST];
+
     /** Un compilateur muet depuis plus longtemps est tenu pour arrêté. */
     private const int VIVANT_S = 30;
     /** Un échec provisoire (délai dépassé, compilateur arrêté) est oublié après ce délai : on pourra réessayer. */
@@ -60,11 +65,11 @@ final readonly class CompilationStore
     }
 
     /** @param array<string, string> $fichiers */
-    public static function empreinte(string $version, string $quoi, array $fichiers): string
+    public static function empreinte(string $version, string $quoi, array $fichiers, string $projet = self::LARAVEL_RUST): string
     {
         ksort($fichiers, \SORT_STRING);
 
-        return hash('sha256', json_encode([$version, $quoi, $fichiers], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
+        return hash('sha256', json_encode([$version, $projet, $quoi, $fichiers], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
     }
 
     /**
@@ -108,7 +113,7 @@ final readonly class CompilationStore
     }
 
     /** @param array<string, string> $fichiers */
-    public function deposer(string $empreinte, string $quoi, array $fichiers): void
+    public function deposer(string $empreinte, string $quoi, array $fichiers, string $projet = self::LARAVEL_RUST): void
     {
         $directory = $this->directory.'/demandes';
         if (!is_dir($directory)) {
@@ -116,7 +121,7 @@ final readonly class CompilationStore
         }
         // Écrite à côté puis renommée : le compilateur ne voit jamais une demande à moitié écrite.
         $temporary = sprintf('%s/.%s.%s.tmp', $directory, $empreinte, bin2hex(random_bytes(4)));
-        file_put_contents($temporary, json_encode(['quoi' => $quoi, 'fichiers' => $fichiers], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
+        file_put_contents($temporary, json_encode(['quoi' => $quoi, 'projet' => $projet, 'fichiers' => $fichiers], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
         chmod($temporary, 0o644);
         rename($temporary, $directory.'/'.$empreinte.'.json');
     }

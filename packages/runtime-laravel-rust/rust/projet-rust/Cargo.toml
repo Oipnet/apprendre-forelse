@@ -1,0 +1,23 @@
+# Le Cargo.toml des projets Rust sans framework (environnement rust-1). L'apprenant ne le voit pas et ne peut pas le
+# remplacer : le compilateur le pose (avec Cargo.lock) à côté de ses fichiers avant chaque build. Aucune dépendance :
+# la bibliothèque standard suffit, et la compilation reste sous la seconde.
+[package]
+name = "projet"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Les tests de tests/ trouvent le code de l'apprenant sous ce nom (`use app::…`), comme dans un projet Laravel Rust.
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+# Le programme que l'aperçu lance (`cargo run`) : sa sortie s'affiche dans l'aperçu.
+[[bin]]
+name = "app"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "s"
+strip = true
+debug = false

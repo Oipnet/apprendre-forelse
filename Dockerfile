@@ -131,14 +131,18 @@ RUN /opt/laravel-rust/rust/preparer.sh
 # ce qui est ici à sa création. Compiler une fois l'environnement laravel-rust-1 y laisse un cache chaud : la première
 # compilation d'un apprenant prend alors quelques secondes, et non deux minutes.
 ENV LARAVEL_RUST_PROJET=/travail/projet \
+    RUST_PROJET=/travail/projet-rust \
     CARGO_TARGET_DIR=/travail/cible \
     CARGO_HOME=/travail/cargo \
     COMPILATIONS_DIR=/compilations
 COPY environments/laravel-rust-1 /tmp/laravel-rust-1
+# rust-1 (Rust sans framework, aucune dépendance) : une seconde suffit, mais la bibliothèque standard se lie une fois.
+COPY environments/rust-1 /tmp/rust-1
 RUN mkdir -p /travail/cargo /compilations \
     && ln -s /usr/local/cargo/registry /travail/cargo/registry \
     && node /opt/laravel-rust/bin/compilateur.ts --prechauffer /tmp/laravel-rust-1 \
-    && rm -rf /tmp/laravel-rust-1 /compilations/* \
+    && node /opt/laravel-rust/bin/compilateur.ts --prechauffer /tmp/rust-1 rust \
+    && rm -rf /tmp/laravel-rust-1 /tmp/rust-1 /compilations/* \
     && chown -R formation:formation /travail /compilations
 USER formation
 WORKDIR /travail

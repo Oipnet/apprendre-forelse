@@ -1,0 +1,6 @@
+[build]
+target = "wasm32-wasip2"
+
+[net]
+# Le compilateur de production n'a pas de réseau (et ce projet n'a aucune dépendance).
+offline = true
