@@ -18,6 +18,9 @@
 	}
 }
 
+# Le hub Mercure, s'il a une clé (MERCURE_JWT_SECRET, voir docker-entrypoint.sh, qui pose MERCURE_MODE).
+import caddy/mercure-{$MERCURE_MODE:eteint}.caddy
+
 # Deux origines, une seule application : la plateforme (APP_URL) et le bac à sable (SANDBOX_URL),
 # qui sert l'aperçu du code des apprenants. Symfony cloisonne ce que chacune a le droit de servir.
 # Une adresse en https:// active le HTTPS automatique (Let's Encrypt) ; en http://, aucun certificat.
@@ -84,7 +87,7 @@
 	# archives d'environnement et les fichiers du build, qu'il télécharge pour démarrer.
 	@workers {
 		path_regexp workers ^/build/assets/[^/]*worker[^/]*\.js$
-		not path /build/assets/php-network-worker*
+		not path /build/assets/php-network-worker* /build/assets/laravel-rust-worker*
 	}
 	header @workers Content-Security-Policy "connect-src {$APP_URL}/envs/ {$APP_URL}/build/ blob: data:"
 
@@ -93,6 +96,25 @@
 	# jamais le site lui-même hors des fichiers de démarrage : un code piégé ne peut envoyer la clé nulle part ailleurs.
 	@network_worker path_regexp ^/build/assets/php-network-worker[^/]*\.js$
 	header @network_worker Content-Security-Policy "connect-src {$APP_URL}/envs/ {$APP_URL}/build/ blob: data: https://api.anthropic.com https://api.openai.com https://api.mistral.ai https://generativelanguage.googleapis.com"
+
+	# Le worker Laravel Rust envoie le code à compiler (/api/compilation, avec la session : limites par compte), attend
+	# le résultat sur le hub Mercure, puis télécharge le composant compilé (/compilations/). Le code de l'apprenant n'y
+	# tourne qu'une fois compilé en WebAssembly, sans accès au réseau (aucune interface wasi:http ne lui est donnée).
+	@laravel_rust_worker path_regexp ^/build/assets/laravel-rust-worker[^/]*\.js$
+	header @laravel_rust_worker Content-Security-Policy "connect-src {$APP_URL}/envs/ {$APP_URL}/build/ {$APP_URL}/api/compilation {$APP_URL}/en/api/compilation {$APP_URL}/compilations/ {$APP_URL}/.well-known/mercure blob: data:"
+
+	# Les compilations Laravel Rust (service « compilateur ») : un dossier par empreinte de contenu, jamais réécrit,
+	# avec sa variante .gz (≈ 5 Mo au lieu de 15). Vide ou absent : 404.
+	handle_path /compilations/* {
+		root * {$COMPILATIONS_DIR:/compilations}/resultats
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server {
+			precompressed gzip
+		}
+	}
+	handle /.well-known/mercure {
+		import mercure
+	}
 
 	# Mesure d'audience : le traceur et son point de collecte sont servis par le site lui-même, et non
 	# depuis le domaine d'Umami. Même origine = rien à autoriser côté navigateur, et un bloqueur de
@@ -135,6 +157,17 @@ http://127.0.0.1:2020 {
 	root /app/platform/public
 	handle /sante {
 		php_server
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Publication sur le hub Mercure depuis le réseau interne (service « relais-compilation ») : le nom d'hôte « app » ne
+# correspond à aucune adresse du bloc public. Ce port n'est pas publié (compose.yaml). Même hub que le bloc public.
+http://:2021 {
+	handle /.well-known/mercure {
+		import mercure
 	}
 	handle {
 		respond 404

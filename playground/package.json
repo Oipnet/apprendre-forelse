@@ -14,6 +14,7 @@
 	"dependencies": {
 		"@forelse/runtime-contract": "file:../packages/runtime-contract",
 		"@forelse/runtime-goravel": "file:../packages/runtime-goravel",
+		"@forelse/runtime-laravel-rust": "file:../packages/runtime-laravel-rust",
 		"@forelse/simulateur-nuxt": "file:../packages/simulateur-nuxt",
 		"@php-wasm/universal": "^3.1.66",
 		"@php-wasm/util": "^3.1.66",

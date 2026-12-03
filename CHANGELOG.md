@@ -8,6 +8,16 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Ajouté
+
+- **Laravel Rust (bêta)** : runtime `laravel-rust-wasm` (`packages/runtime-laravel-rust`), profil `laravel-rust` et
+  environnement `laravel-rust-1`. Le code Rust de l'apprenant est compilé en WebAssembly par le serveur et exécuté
+  dans le navigateur : API `POST /api/compilation` (limites par compte et par IP, file bornée), service
+  `compilateur` (image `apprendre-forelse-compilateur`, sans réseau ni secrets) et service `relais-compilation` qui
+  publie la fin des compilations sur le hub Mercure de FrankenPHP. Éteint par défaut : profil Compose `laravel-rust`
+  (et `laravel-rust-2` pour un second compilateur), `MERCURE_JWT_SECRET` pour le hub. Tests Rust reconnus par
+  content:check (`cargotest`).
+
 ### Modifié
 
 - **Symfony 8.2.0 stable pour les exercices 8.2** : les environnements `symfony-8-2-dev` et `symfony-8-2-doctrine-dev`

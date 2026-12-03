@@ -24,6 +24,10 @@ services:
       # Lus par le service « verificateur » seulement (voir plus bas) ; ici pour mémoire.
       VERIFICATION_TIMEOUT: ${VERIFICATION_TIMEOUT:-600}
       VERIFICATION_WORK_DIR: ${VERIFICATION_WORK_DIR:-}
+      # Compilation Laravel Rust : demandes et résultats partagés avec le service « compilateur » (profil laravel-rust).
+      COMPILATIONS_DIR: ${COMPILATIONS_DIR:-/compilations}
+      # Hub Mercure (fin des compilations) : vide, le navigateur interroge l'adresse de suivi toutes les deux secondes.
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:-}
       APP_URL: ${APP_URL:-http://localhost:${LOCAL_PORT:-8080}}
       SANDBOX_URL: ${SANDBOX_URL:-http://127.0.0.1:${LOCAL_PORT:-8080}}
       APP_SECRET: ${APP_SECRET:-}
@@ -48,6 +52,7 @@ services:
       - environnements:/environnements
       # Réussites à vérifier et verdicts, partagés par le worker et le service « verificateur ».
       - verifications:/verifications
+      - compilations:/compilations
     ports:
       # Caddy écoute sur le port indiqué dans les URL : même port des deux côtés.
       - "${LOCAL_PORT:-8080}:${LOCAL_PORT:-8080}"
@@ -176,6 +181,59 @@ services:
     pids_limit: 256
     cpus: 1
 
+  # Compilation du code Rust des parcours Laravel Rust, pour l'essayer en local (construction longue : la chaîne Rust
+  # et un premier cache de Cargo) :  docker compose --profile laravel-rust up --build
+  # Sans réseau, sans base ni secrets, en lecture seule : voir deploy/compose.yaml.
+  compilateur:
+    build:
+      context: .
+      target: compilateur
+    image: apprendre-forelse-compilateur
+    profiles: ["laravel-rust"]
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      COMPILATEUR_ID: compilateur-1
+    volumes:
+      - compilateur-1:/travail
+      - compilations:/compilations
+    init: true
+    mem_limit: ${COMPILATEUR_MEM_LIMIT:-3g}
+    cpus: ${COMPILATEUR_CPUS:-2}
+    pids_limit: 256
+
+  # Publie la fin des compilations sur le hub Mercure de « app » (si MERCURE_JWT_SECRET est posée), fait le ménage.
+  relais-compilation:
+    image: apprendre-forelse
+    profiles: ["laravel-rust"]
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:${LOCAL_PORT:-8080}}
+      SANDBOX_URL: ${SANDBOX_URL:-http://127.0.0.1:${LOCAL_PORT:-8080}}
+      APP_SECRET: relais-sans-secret
+      DATABASE_URL: postgresql://aucun:aucun@aucune-base:5432/aucune?serverVersion=17
+      MAILER_DSN: null://null
+      MESSENGER_TRANSPORT_DSN: sync://
+      COMPILATIONS_DIR: /compilations
+      MERCURE_INTERNAL_URL: http://app:2021/.well-known/mercure
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:-}
+    volumes:
+      - compilations:/compilations
+    init: true
+    command: ["php", "-d", "extension=pcntl", "bin/console", "app:compilation:relais"]
+    healthcheck:
+      disable: true
+    mem_limit: 128m
+
   # Recherche du site (/recherche, voir platform/src/Search) : Meilisearch, joint par l'application et le worker
   # seulement, sur le réseau interne (aucun port publié). Le worker y envoie le contenu publié toutes les dix minutes ;
   # l'index se reconstruit seul s'il est perdu. MEILISEARCH_KEY (.env, `openssl rand -hex 32`) : la clé maîtresse,
@@ -257,6 +315,8 @@ volumes:
   environnements:
   verifications:
   verifications-travail:
+  compilations:
+  compilateur-1:
   config:
   db:
 

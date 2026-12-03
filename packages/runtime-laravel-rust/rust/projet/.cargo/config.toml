@@ -1,0 +1,14 @@
+[build]
+target = "wasm32-wasip2"
+
+[target.wasm32-wasip2]
+# Tokio n'accepte fs et net sur wasi qu'avec ce drapeau.
+rustflags = ["--cfg", "tokio_unstable"]
+
+[env]
+# cap-std et io-extras demandent `feature(wasi_ext)` sur wasi : RUSTC_BOOTSTRAP l'autorise avec un Rust stable.
+RUSTC_BOOTSTRAP = "1"
+
+[net]
+# Le compilateur de production n'a pas de réseau : tout est déjà dans le cache de Cargo.
+offline = true

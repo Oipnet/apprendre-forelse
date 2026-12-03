@@ -1,0 +1,4 @@
+# Sans MERCURE_JWT_SECRET, pas de hub : le navigateur interroge l'adresse de suivi des compilations.
+(mercure) {
+	respond 404
+}

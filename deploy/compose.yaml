@@ -40,6 +40,15 @@ services:
       # Lus par le service « verificateur » seulement (voir plus bas) ; ici pour mémoire.
       VERIFICATION_TIMEOUT: ${VERIFICATION_TIMEOUT:-600}
       VERIFICATION_WORK_DIR: ${VERIFICATION_WORK_DIR:-}
+      # Compilation Laravel Rust (profil « laravel-rust », voir « compilateur » plus bas). Vide : éteinte.
+      COMPILATIONS_DIR: ${COMPILATIONS_DIR:-/compilations}
+      COMPILATIONS_QUEUE_MAX: ${COMPILATIONS_QUEUE_MAX:-20}
+      # Lu par « relais-compilation » seulement (voir plus bas) ; ici pour mémoire.
+      COMPILATIONS_MAX_MO: ${COMPILATIONS_MAX_MO:-4096}
+      # La clé du hub Mercure (`openssl rand -hex 32`), partagée avec « relais-compilation ». Vide : pas de hub.
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:-}
+      # « app » ne publie rien sur son hub : c'est le relais qui le fait. Vide ici.
+      MERCURE_INTERNAL_URL: ""
       # Politique de sécurité du contenu : 1 = signaler seulement (« CSP : … » dans les journaux), 0 = bloquer.
       CSP_REPORT_ONLY: ${CSP_REPORT_ONLY:-1}
       APP_URL: ${APP_URL:?APP_URL manquant dans .env}
@@ -149,6 +158,8 @@ services:
       - environnements:/environnements
       # Réussites à vérifier et verdicts, partagés par le worker et le service « verificateur ».
       - verifications:/verifications
+      # Compilations Laravel Rust : demandes déposées par l'API, résultats servis par Caddy (/compilations/).
+      - compilations:/compilations
     ports:
       - "80:80"
       - "443:443"
@@ -159,6 +170,7 @@ services:
       - base
       - recherche
       - sortie
+      - compilation
     # Plafonds : un service qui s'emballe ne fait pas tomber les autres (réglables dans .env).
     mem_limit: ${APP_MEM_LIMIT:-1536m}
     pids_limit: 512
@@ -285,6 +297,82 @@ services:
     mem_limit: ${VERIFICATEUR_MEM_LIMIT:-1g}
     pids_limit: 256
     cpus: 1
+
+  # Compile le code Rust des apprenants des parcours Laravel Rust en WebAssembly (image à part, cible « compilateur »
+  # du Dockerfile ; packages/runtime-laravel-rust/bin/compilateur.ts). C'est du code d'inconnus, et un compilateur
+  # exécute des macros : il tourne ici sans réseau, sans base ni secrets, système de fichiers en lecture seule, sous
+  # un utilisateur sans privilège. Il ne voit que le dossier des compilations et son volume de travail (le projet
+  # Cargo et son cache, rempli par l'image à la création du volume).
+  # Éteint par défaut : COMPOSE_PROFILES=laravel-rust dans .env l'allume, avec « relais-compilation ». Un second
+  # compilateur, pour deux compilations à la fois : COMPOSE_PROFILES=laravel-rust,laravel-rust-2. Une nouvelle image :
+  # `docker compose pull compilateur compilateur-2 && docker compose up -d`.
+  compilateur: &compilateur
+    image: ${COMPILATEUR_IMAGE:-ghcr.io/oipnet/apprendre-forelse-compilateur:edge}
+    profiles: [laravel-rust]
+    logging: *logging
+    restart: unless-stopped
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      COMPILATEUR_ID: compilateur-1
+      # Au-delà, la compilation est arrêtée (secondes).
+      COMPILATION_DELAI: ${COMPILATION_DELAI:-180}
+    volumes:
+      - compilateur-1:/travail
+      - compilations:/compilations
+    init: true
+    healthcheck:
+      disable: true
+    # Cargo prend tout ce qu'on lui donne : deux cœurs, et de quoi lier un gros binaire.
+    mem_limit: ${COMPILATEUR_MEM_LIMIT:-3g}
+    cpus: ${COMPILATEUR_CPUS:-2}
+    pids_limit: 256
+
+  compilateur-2:
+    <<: *compilateur
+    profiles: [laravel-rust-2]
+    environment:
+      COMPILATEUR_ID: compilateur-2
+      COMPILATION_DELAI: ${COMPILATION_DELAI:-180}
+    volumes:
+      - compilateur-2:/travail
+      - compilations:/compilations
+
+  # Le compilateur n'a pas de réseau : ce relais guette les compilations terminées et les publie sur le hub Mercure
+  # de « app » (port interne 2021, réseau « compilation »), où le navigateur les attend. Il fait aussi le ménage des
+  # résultats (COMPILATIONS_MAX_MO). Même image que « app », sans base ni secrets autres que la clé de Mercure.
+  relais-compilation:
+    image: ${APP_IMAGE:-ghcr.io/oipnet/apprendre-forelse:${IMAGE_TAG:-edge}}
+    profiles: [laravel-rust]
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      APP_URL: ${APP_URL:?APP_URL manquant dans .env}
+      SANDBOX_URL: ${SANDBOX_URL:?SANDBOX_URL manquant dans .env}
+      DEFAULT_URI: ${APP_URL}
+      APP_SECRET: relais-sans-secret
+      DATABASE_URL: postgresql://aucun:aucun@aucune-base:5432/aucune?serverVersion=17
+      MAILER_DSN: null://null
+      MESSENGER_TRANSPORT_DSN: sync://
+      COMPILATIONS_DIR: /compilations
+      COMPILATIONS_MAX_MO: ${COMPILATIONS_MAX_MO:-4096}
+      MERCURE_INTERNAL_URL: http://app:2021/.well-known/mercure
+      MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:-}
+    volumes:
+      - compilations:/compilations
+    networks:
+      - compilation
+    init: true
+    command: ["php", "-d", "extension=pcntl", "bin/console", "app:compilation:relais"]
+    healthcheck:
+      disable: true
+    mem_limit: 128m
+    pids_limit: 32
 
   # Recherche du site (/recherche, voir platform/src/Search) : Meilisearch, joint par l'application et le worker
   # seulement, sur le réseau interne (aucun port publié). Le worker y envoie le contenu publié toutes les dix minutes ;
@@ -443,6 +531,9 @@ volumes:
   environnements:
   verifications:
   verifications-travail:
+  compilations:
+  compilateur-1:
+  compilateur-2:
   config:
   db:
 
@@ -456,8 +547,9 @@ volumes:
 #   sortie          non      app, worker (Internet, et les ports 80/443 sans proxy)
 #   tableau-mesure  non      umami (le port 127.0.0.1:3000 du tunnel SSH)
 #   empaquetage     non      empaqueteur (Internet, rien d'autre)
+#   compilation     oui      app, relais-compilation (publication sur le hub Mercure)
 #   front           non      app (derriere-front.yaml) et le proxy commun ; mailpit en préproduction
-#   aucun                    verificateur (network_mode: none)
+#   aucun                    verificateur, compilateur, compilateur-2 (network_mode: none)
 networks:
   base:
     internal: true
@@ -466,3 +558,5 @@ networks:
   sortie:
   tableau-mesure:
   empaquetage:
+  compilation:
+    internal: true

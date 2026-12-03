@@ -1,0 +1,8 @@
+# Environnement d'exécution : un projet Laravel Rust 0.1 (bêta), servi par le runtime laravel-rust-wasm
+# (packages/runtime-laravel-rust). Ce dossier ne contient que le code de l'apprenant (src/, database/,
+# tests/) : le serveur de compilation y ajoute Cargo.toml, le composant et les correctifs wasm, compile
+# en wasm32-wasip2, et le navigateur exécute le résultat. Empaqueté par environments/bin/build-env.sh.
+id: laravel-rust-1
+title: Laravel Rust 0.1 — routes, modèles, validation, SQLite, tests
+framework: laravel-rust
+cache: []

@@ -69,7 +69,8 @@ final readonly class NodeModuleRunner implements TestRunner
         }
 
         $this->processEnvironment->open($workdir);
-        $process = new Process($this->processEnvironment->command([(string) $this->nodeBinary(), '--experimental-transform-types', '--no-warnings', $script, $workdir, ...$paths]), $workdir, $this->environment(), timeout: 120);
+        // 10 min : un module qui compile (Laravel Rust, Cargo) met deux minutes à froid, plus ses tests.
+        $process = new Process($this->processEnvironment->command([(string) $this->nodeBinary(), '--experimental-transform-types', '--no-warnings', $script, $workdir, ...$paths]), $workdir, $this->environment(), timeout: 600);
         try {
             $process->run();
         } finally {

@@ -38,6 +38,13 @@ COPY packages/runtime-goravel/bin ./bin
 COPY --from=goravel_wasm /out/goravel.wasm ./dist/goravel.wasm
 COPY --from=goravel_wasm /out/wasm_exec.js ./src/wasm_exec.js
 
+# Laravel Rust : seul son worker entre dans le build ; le code Rust est compilé par le service « compilateur »
+# (étape 4 bis, image à part).
+WORKDIR /src/packages/runtime-laravel-rust
+COPY packages/runtime-laravel-rust/package.json packages/runtime-laravel-rust/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY packages/runtime-laravel-rust/src ./src
+
 WORKDIR /src/playground
 COPY playground/package.json playground/package-lock.json ./
 COPY playground/stubs ./stubs
@@ -97,12 +104,55 @@ COPY packages/simulateur-docker/ /app/packages/simulateur-docker/
 RUN mkdir -p /app/platform/public && /app/environments/bin/build-env.sh
 
 
+# --- 4 bis. Compilateur Laravel Rust (image à part, `--target compilateur`) ---------------
+# Compile le code Rust des apprenants en composants WebAssembly (packages/runtime-laravel-rust/bin/compilateur.ts).
+# Image séparée de celle du site : la chaîne Rust pèse plus d'un gigaoctet, et ce service tourne sans réseau, sans
+# base ni secrets (deploy/compose.yaml, profil laravel-rust). Rien ici n'entre dans l'image du site.
+FROM node:24-slim AS laravel_rust_node
+COPY packages/runtime-contract /opt/runtime-contract
+WORKDIR /opt/laravel-rust
+COPY packages/runtime-laravel-rust/package.json packages/runtime-laravel-rust/package-lock.json ./
+RUN npm ci --no-audit --no-fund --omit=dev
+
+FROM rust:1.100.1-slim-trixie AS compilateur
+SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
+# clang et la libc de wasi : SQLite (libsqlite3-sys) se compile en C vers wasm32. llvm : son archiveur (llvm-ar).
+RUN apt-get update && apt-get install -y --no-install-recommends clang llvm wasi-libc libclang-rt-dev-wasm32 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 1000 --home /travail formation
+COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/node
+COPY --from=laravel_rust_node /opt/runtime-contract /opt/runtime-contract
+COPY --from=laravel_rust_node /opt/laravel-rust /opt/laravel-rust
+COPY packages/runtime-laravel-rust/rust /opt/laravel-rust/rust
+COPY packages/runtime-laravel-rust/bin/compilateur.ts /opt/laravel-rust/bin/compilateur.ts
+# Les crates, téléchargés une fois pour toutes (le service n'a pas de réseau) et rangés pour la cible wasm32-wasip2.
+RUN /opt/laravel-rust/rust/preparer.sh
+# Le projet de travail et le cache de Cargo vivent dans /travail : un volume par compilateur, que Docker remplit avec
+# ce qui est ici à sa création. Compiler une fois l'environnement laravel-rust-1 y laisse un cache chaud : la première
+# compilation d'un apprenant prend alors quelques secondes, et non deux minutes.
+ENV LARAVEL_RUST_PROJET=/travail/projet \
+    CARGO_TARGET_DIR=/travail/cible \
+    CARGO_HOME=/travail/cargo \
+    COMPILATIONS_DIR=/compilations
+COPY environments/laravel-rust-1 /tmp/laravel-rust-1
+RUN mkdir -p /travail/cargo /compilations \
+    && ln -s /usr/local/cargo/registry /travail/cargo/registry \
+    && node /opt/laravel-rust/bin/compilateur.ts --prechauffer /tmp/laravel-rust-1 \
+    && rm -rf /tmp/laravel-rust-1 /compilations/* \
+    && chown -R formation:formation /travail /compilations
+USER formation
+WORKDIR /travail
+VOLUME ["/travail"]
+CMD ["node", "/opt/laravel-rust/bin/compilateur.ts"]
+
+
 # --- 5. Image finale --------------------------------------------------------------------
 FROM php_base AS app
 
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 COPY docker/php.ini "$PHP_INI_DIR/conf.d/zz-app.ini"
 COPY docker/Caddyfile /etc/frankenphp/Caddyfile
+COPY docker/caddy/ /etc/frankenphp/caddy/
 COPY --chmod=755 docker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint
 
 COPY --from=platform /app/platform /app/platform
@@ -131,8 +181,8 @@ ENV APP_ENV=prod \
 RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin git zip util-linux && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1000 --home /app formation \
     && setcap CAP_NET_BIND_SERVICE=+eip /usr/local/bin/frankenphp \
-    && mkdir -p /data/app /config /packs /themes /marque /environnements /verifications /app/platform/var \
-    && chown -R formation:formation /data /config /environnements /verifications /app/platform/var \
+    && mkdir -p /data/app /config /packs /themes /marque /environnements /verifications /compilations /app/platform/var \
+    && chown -R formation:formation /data /config /environnements /verifications /compilations /app/platform/var \
     # Réussites à vérifier (voir le service « verificateur ») : fermé à l'utilisateur sous lequel le code est rejoué.
     && chmod 700 /verifications
 USER formation

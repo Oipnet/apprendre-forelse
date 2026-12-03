@@ -184,6 +184,7 @@ jobs:
             packages/simulateur-nuxt/package-lock.json
             packages/simulateur-nuxt/conformite/reference/package-lock.json
             packages/runtime-goravel/package-lock.json
+            packages/runtime-laravel-rust/package-lock.json
 
       # Le Dockerfile ne peut pas lire .nvmrc : on vérifie qu'il construit le playground avec le même Node
       # que celui qui vient de le tester. Sinon, l'image livrerait un build que la CI n'a jamais vu.
@@ -215,7 +216,7 @@ jobs:
           path: |
             environments/*/vendor
             platform/public/envs
-          key: environnements-${{ env.PHP_VERSION }}-${{ hashFiles('environments/*/composer.lock', 'environments/*/paquets.json', 'environments/*/.archiveignore', 'environments/bin/**', 'packages/simulateur-docker/composer.json', 'packages/simulateur-docker/src/**', 'packages/simulateur-docker/bin/**', 'environments/nuxt-*/**', 'environments/goravel-*/**') }}
+          key: environnements-${{ env.PHP_VERSION }}-${{ hashFiles('environments/*/composer.lock', 'environments/*/paquets.json', 'environments/*/.archiveignore', 'environments/bin/**', 'packages/simulateur-docker/composer.json', 'packages/simulateur-docker/src/**', 'packages/simulateur-docker/bin/**', 'environments/nuxt-*/**', 'environments/goravel-*/**', 'environments/laravel-rust-*/**') }}
 
       - name: Construire les environnements
         if: steps.cache-environnements.outputs.cache-hit != 'true'
@@ -250,6 +251,7 @@ jobs:
           node tools/npm-audit.mjs playground
           node tools/npm-audit.mjs packages/simulateur-nuxt
           node tools/npm-audit.mjs packages/runtime-goravel
+          node tools/npm-audit.mjs packages/runtime-laravel-rust
 
       - name: Tests du simulateur Docker
         run: php vendor/bin/phpunit
@@ -266,6 +268,29 @@ jobs:
       - name: Tests du runtime Goravel
         run: npm ci && npm run build:wasm && npm run typecheck && npm test
         working-directory: packages/runtime-goravel
+
+      # Laravel Rust : le code Rust des apprenants compilé en WebAssembly (packages/runtime-laravel-rust). Cargo et la
+      # cible wasm32-wasip2, clang et la libc de wasi (SQLite est du C), pour les tests du runtime et content:check.
+      # Même version de Rust que l'image du compilateur (Dockerfile, étape « compilateur »).
+      - name: Rust (runtime Laravel Rust)
+        run: |
+          version=$(sed -nE 's/^FROM rust:([0-9.]+)-[a-z-]+ AS compilateur$/\1/p' Dockerfile)
+          sudo apt-get install -y --no-install-recommends clang llvm wasi-libc libclang-rt-dev-wasm32
+          rustup toolchain install "$version" --profile minimal --target wasm32-wasip2
+          rustup default "$version"
+
+      # Le cache de Cargo : sans lui, deux à trois minutes de compilation des crates à chaque passage.
+      - name: Cache de Cargo (runtime Laravel Rust)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            packages/runtime-laravel-rust/rust/projet/target
+          key: laravel-rust-${{ hashFiles('Dockerfile', 'packages/runtime-laravel-rust/rust/projet/Cargo.lock', 'packages/runtime-laravel-rust/rust/correctifs/**') }}
+
+      - name: Tests du runtime Laravel Rust
+        run: npm ci && npm run prepare:rust && npm run typecheck && npm test
+        working-directory: packages/runtime-laravel-rust
 
       - name: Tests du simulateur Nuxt
         run: npm ci && npm run typecheck && npm test
@@ -392,9 +417,13 @@ jobs:
       - name: Syntaxe du Caddyfile
         run: |
           base=$(sed -n 's/^FROM \(dunglas\/frankenphp:[^ ]*\) AS php_base$/\1/p' Dockerfile)
-          docker run --rm -e SERVER_NAME=:80 -e APP_URL=https://exemple.test \
-            -v "$PWD/docker/Caddyfile:/etc/frankenphp/Caddyfile:ro" "$base" \
-            frankenphp adapt --config /etc/frankenphp/Caddyfile --adapter caddyfile > /dev/null
+          # Avec et sans hub Mercure (docker/caddy/, choisi par docker-entrypoint.sh selon MERCURE_JWT_SECRET).
+          for mode in eteint actif; do
+            docker run --rm -e SERVER_NAME=:80 -e APP_URL=https://exemple.test -e MERCURE_MODE="$mode" \
+              -e MERCURE_JWT_SECRET=cle-de-verification-de-la-syntaxe \
+              -v "$PWD/docker/Caddyfile:/etc/frankenphp/Caddyfile:ro" -v "$PWD/docker/caddy:/etc/frankenphp/caddy:ro" "$base" \
+              frankenphp adapt --config /etc/frankenphp/Caddyfile --adapter caddyfile > /dev/null
+          done
 
       - name: Construire l'image
         id: build
@@ -415,6 +444,65 @@ jobs:
         id: reference
         if: env.PUBLIER == 'true'
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+
+  # L'image du service « compilateur » (Laravel Rust, étape « compilateur » du Dockerfile), à part de celle du site :
+  # chaîne Rust et cache de Cargo, plus d'un gigaoctet. Construite seulement quand ce qu'elle contient change, publiée
+  # sur main (:edge et le commit). Le serveur ne la tire qu'avec le profil laravel-rust (deploy/compose.yaml).
+  compilateur:
+    name: Image du compilateur
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLIER: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Changements qui la concernent
+        id: changements
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] || ! git fetch --quiet --depth=1 origin "$BASE"; then
+            echo "construire=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "$BASE" HEAD | grep -qE '^(Dockerfile$|packages/runtime-laravel-rust/|packages/runtime-contract/|environments/laravel-rust-1/)'; then
+            echo "construire=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Rien de changé pour le compilateur : image inchangée."
+            echo "construire=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.changements.outputs.construire == 'true'
+      - name: Connexion au registre
+        if: steps.changements.outputs.construire == 'true' && env.PUBLIER == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Étiquettes de l'image
+        id: meta
+        if: steps.changements.outputs.construire == 'true'
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}-compilateur
+          tags: |
+            type=edge,branch=main
+            type=sha,format=long,prefix=
+      # Sans cache de la CI : le cache de Cargo de l'image (≈ 1 Go) évincerait celui des autres jobs.
+      - name: Construire l'image
+        if: steps.changements.outputs.construire == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: compilateur
+          push: ${{ env.PUBLIER == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
 
   # L'image testée sur main reçoit les étiquettes de la version (:X.Y.Z, :X.Y, :latest) : mêmes octets, rien
   # à reconstruire. Ne tourne que sur une étiquette dont la CI de main a réussi (voir « Image déjà testée »).

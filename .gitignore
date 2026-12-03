@@ -33,3 +33,11 @@ packages/simulateur-docker/.phpstan.cache/
 packages/runtime-goravel/dist/
 packages/runtime-goravel/go/vendor/
 packages/runtime-goravel/demo/public/
+
+# Runtime Laravel Rust : crates rapiécés et cache de Cargo (rust/preparer.sh), sysroot wasi-libc
+packages/runtime-laravel-rust/rust/projet/correctifs/
+packages/runtime-laravel-rust/rust/projet/target/
+packages/runtime-laravel-rust/rust/projet/src/
+packages/runtime-laravel-rust/rust/projet/database/
+packages/runtime-laravel-rust/rust/projet/tests/
+packages/runtime-laravel-rust/rust/.sysroot/

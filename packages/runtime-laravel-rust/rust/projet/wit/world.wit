@@ -1,0 +1,10 @@
+package forelse:laravel-rust;
+
+world app {
+  record reponse {
+    status: u16,
+    headers: list<tuple<string, string>>,
+    body: list<u8>,
+  }
+  export handle: func(method: string, uri: string, headers: list<tuple<string, string>>, body: list<u8>) -> reponse;
+}

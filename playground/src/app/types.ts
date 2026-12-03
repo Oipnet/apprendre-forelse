@@ -141,6 +141,8 @@ export interface PlaygroundConfig {
 	feedbackUrl?: string | null;
 	/** Le mentor (revue de code, erreurs expliquées) ; null pour un invité ou sans clé d'API côté serveur. */
 	mentor?: { reviewUrl: string; explainUrl: string } | null;
+	/** L'API de compilation (runtimes compilés côté serveur, Laravel Rust). Absent d'un moteur antérieur. */
+	compilationUrl?: string;
 	/** Pratique : les liens de partage, pour inviter à faire l'exercice ou annoncer sa réussite (App\Share\PracticeShare). */
 	/** `embed` : le code HTML qui intègre l'exercice sur un autre site (Pratique seulement, voir PracticeEmbed). */
 	share?: { invite: ShareLinks; success: ShareLinks; embed?: string | null } | null;

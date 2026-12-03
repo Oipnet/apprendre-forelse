@@ -19,6 +19,9 @@ if [ -z "$APP_SECRET" ]; then
 	export APP_SECRET
 fi
 
+# Hub Mercure (compilations Laravel Rust) : seulement avec une clé, que le relais partage (voir docker/caddy/).
+if [ -n "${MERCURE_JWT_SECRET:-}" ]; then export MERCURE_MODE=actif; else export MERCURE_MODE=eteint; fi
+
 # Sessions dans le volume : recréer le conteneur (un déploiement) ne déconnecte personne.
 export SESSIONS_DIR="${SESSIONS_DIR:-/data/app/sessions}"
 mkdir -p "$SESSIONS_DIR"

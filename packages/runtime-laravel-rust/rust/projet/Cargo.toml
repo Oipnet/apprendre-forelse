@@ -1,0 +1,51 @@
+# Le Cargo.toml de tous les projets Laravel Rust du site. L'apprenant ne le voit pas et ne peut pas le remplacer :
+# le compilateur pose ce fichier (et Cargo.lock, build.rs, runtime/, wit/) par-dessus ses fichiers avant chaque build.
+[package]
+name = "projet"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Laravel et les tests trouvent le code de l'apprenant sous ce nom (`use app::models::…`).
+[lib]
+name = "app"
+path = "src/lib.rs"
+
+# Le composant que le navigateur charge : `handle(requête)` sur l'application de l'apprenant (runtime/composant.rs).
+[[example]]
+name = "composant"
+path = "runtime/composant.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+laravel = { package = "laravel-rust", version = "=0.1.4", default-features = false, features = ["database-sqlite", "minijinja"] }
+serde = { version = "1", features = ["derive"] }
+axum = "0.8"
+http = "1"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+tower = { version = "0.5", features = ["util"] }
+wit-bindgen = "0.63"
+
+# Le binaire part dans le navigateur : on vise la taille. 16 unités de code : la recompilation après une
+# modification de l'apprenant reste sous les trois secondes.
+[profile.release]
+opt-level = "s"
+strip = true
+debug = false
+codegen-units = 16
+
+# Ce qui ne compile pas pour wasm32-wasip2 tel quel (pas de threads, de processus ni de réseau dans le navigateur) :
+# les crates, téléchargés puis corrigés par preparer.sh. Voir ../correctifs/LISEZMOI.md.
+[patch.crates-io]
+cap-primitives = { path = "correctifs/cap-primitives-4.0.3" }
+cap-std = { path = "correctifs/cap-std-4.0.3" }
+crossterm = { path = "correctifs/crossterm-0.29.0" }
+io-extras = { path = "correctifs/io-extras-0.19.1" }
+io-lifetimes = { path = "correctifs/io-lifetimes-2.0.4" }
+io-lifetimes3 = { package = "io-lifetimes", path = "correctifs/io-lifetimes-3.0.2" }
+laravel-rust-console = { path = "correctifs/laravel-rust-console-0.1.4" }
+laravel-rust-database = { path = "correctifs/laravel-rust-database-0.1.4" }
+sqlx-core = { path = "correctifs/sqlx-core-0.9.1" }
+sqlx-sqlite = { path = "correctifs/sqlx-sqlite-0.9.1" }
+tokio = { path = "correctifs/tokio-1.54.1" }
+tracing-appender = { path = "correctifs/tracing-appender-0.2.5" }

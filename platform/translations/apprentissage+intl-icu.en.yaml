@@ -260,6 +260,16 @@ api:
         retour: Log in to send feedback.
     parcours_complet: "This exercise is part of the full track: buy the track to access it."
     import_trop_grand: "At most {max} exercises per import."
+    compilation:
+        indisponible: "Rust compilation is unavailable right now. Try again in a few minutes."
+        demande_invalide: "Unreadable compilation request."
+        trop_de_fichiers: "Too many files to compile ({max} at most)."
+        trop_gros: "The project is too large to compile ({max} KB of code at most)."
+        fichier_refuse: "“{fichier}” cannot be compiled: only .rs files in src/, database/ and tests/ can."
+        macro_refusee: "“{fichier}” uses {macro}, which is not allowed here: code may not read the files or the environment of the machine that compiles it."
+        trop_de_compilations: "Many builds in a short time: wait a little before trying again."
+        file_pleine: "Many people are compiling right now: try again in about thirty seconds."
+        perdue: "This build was lost: start it again."
     mentor:
         inactif: The mentor is not enabled on this platform.
         revue_apres_reussite: "The code review comes once the exercise is completed: make the tests pass first."
@@ -290,6 +300,9 @@ playground:
         goravel:
             demarrage: "Goravel runs entirely in your browser: the framework is compiled to WebAssembly, and your Go code is interpreted on each start."
             decompression: Unpacking the Goravel project
+        laravel_rust:
+            demarrage: "Laravel Rust runs in your browser: your Rust code is compiled to WebAssembly on our servers, then run on your machine. The first build takes a few seconds."
+            decompression: Unpacking the Laravel Rust project
 
 # The playground (scratch/, App\Scratch): a blank project, with no objective, shared by a link.
 bac_a_sable:
