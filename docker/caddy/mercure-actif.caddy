@@ -9,6 +9,14 @@
 (mercure) {
 	mercure {
 		protocol_version_compatibility 8
+		# Mercure 1.x : deux blocs sans nom = deux hubs, refusé. Un même nom les fait partager le même transport
+		# (en mémoire : un résultat manqué se rattrape par l'adresse de suivi).
+		name compilations
+		transport local
+		# Mercure 1.x : deux blocs sans nom = deux hubs, refusé. Un même nom les fait partager le même transport
+		# (en mémoire : un résultat manqué se rattrape par l'adresse de suivi).
+		name compilations
+		transport local
 		publisher_jwt {$MERCURE_JWT_SECRET} HS256
 		anonymous
 	}
