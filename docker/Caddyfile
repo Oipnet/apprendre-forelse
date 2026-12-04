@@ -57,8 +57,16 @@ import caddy/mercure-{$MERCURE_MODE:eteint}.caddy
 	header @hsts Strict-Transport-Security "max-age=31536000"
 
 	# Assets Vite (noms hashés) et archives d'environnement : cache long.
-	@immutable path /build/assets/*
+	@immutable {
+		path /build/assets/*
+		not path_regexp ^/build/assets/[^/]*worker[^/]*\.js$
+	}
 	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	# Sauf les scripts des workers : leur CSP (plus bas) arrive avec la réponse, et un navigateur qui garde le script
+	# en cache garde aussi l'ancienne CSP tant que le nom ne change pas (vu le 04/12 : CSP de Laravel Rust corrigée,
+	# « Failed to fetch » toujours là). Revalidés à chaque chargement : une réponse 304 si rien n'a changé.
+	@scripts_workers path_regexp ^/build/assets/[^/]*worker[^/]*\.js$
+	header @scripts_workers Cache-Control "no-cache"
 	# Images du site (logos, favicons) : noms stables, un mois de cache. Un visuel modifié change de nom.
 	@img path /img/* /favicon.ico
 	header @img Cache-Control "public, max-age=2592000"

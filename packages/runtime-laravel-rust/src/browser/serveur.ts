@@ -29,7 +29,7 @@ export class CompilateurServeur implements Compilateur {
 
 	async compiler(fichiers: Record<string, string>, quoi: Quoi, onStatus?: (texte: string) => void): Promise<Compilation | EchecDeCompilation> {
 		onStatus?.(this.m.compilation.running);
-		const reponse = await fetch(this.url, {
+		const reponse = await this.joindre(this.url, {
 			method: 'POST',
 			headers: { accept: 'application/json', 'content-type': 'application/json' },
 			body: JSON.stringify({ quoi, fichiers, projet: this.genre }),
@@ -37,6 +37,18 @@ export class CompilateurServeur implements Compilateur {
 		});
 		const etat = await this.lire(reponse);
 		return this.resultat(etat.etat === 'en-cours' ? await this.attendre(etat) : etat);
+	}
+
+	/**
+	 * Un fetch qui n'aboutit pas (réseau coupé, requête refusée par la CSP du worker) lève un TypeError
+	 * « Failed to fetch » qui n'explique rien à l'élève : on le remplace par un message lisible, la cause en dessous.
+	 */
+	private async joindre(url: string, init: RequestInit): Promise<Response> {
+		try {
+			return await fetch(url, init);
+		} catch (error) {
+			throw new Error(this.m.compilation.reseau, { cause: error });
+		}
 	}
 
 	private async lire(reponse: Response): Promise<Etat> {
@@ -81,7 +93,7 @@ export class CompilateurServeur implements Compilateur {
 			const suivre = async () => {
 				if (fini) return;
 				try {
-					const etat = await this.lire(await fetch(enCours.suivi, { headers: { accept: 'application/json' }, credentials: 'same-origin' }));
+					const etat = await this.lire(await this.joindre(enCours.suivi, { headers: { accept: 'application/json' }, credentials: 'same-origin' }));
 					if (etat.etat !== 'en-cours') return finir(etat);
 				} catch (error) {
 					return finir(error instanceof Error ? error : new Error(String(error)));

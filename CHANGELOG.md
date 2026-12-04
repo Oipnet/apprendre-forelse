@@ -8,6 +8,15 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Corrigé
+
+- **Workers** : leurs scripts ne sont plus en cache « immutable » mais revalidés (`no-cache`). Leur CSP arrive avec
+  le script : un navigateur qui l'avait en cache gardait l'ancienne CSP (« Failed to fetch » Laravel Rust après la
+  3.42.1 tant que le cache n'était pas vidé).
+- **Laravel Rust** : un échec réseau vers le serveur de compilation affiche un message lisible au lieu de
+  « Failed to fetch ». Le script du worker change de nom au passage : les navigateurs qui gardaient l'ancien le
+  rechargent.
+
 ## 3.42.1 — 2026-12-04
 
 ### Corrigé

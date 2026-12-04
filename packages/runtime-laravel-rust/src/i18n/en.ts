@@ -17,6 +17,7 @@ export const en: Messages = {
 		timeout: 'Compilation did not answer in time. Try again in a moment.',
 		http: (status: number) => `the compilation server answered HTTP ${status}`,
 		session: 'Your session has expired: reload the page.',
+		reseau: 'The compilation server cannot be reached: check your connection, then reload the page.',
 		panic: 'The application stopped on an error (panic):',
 	},
 	programme: {
