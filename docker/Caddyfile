@@ -100,8 +100,10 @@ import caddy/mercure-{$MERCURE_MODE:eteint}.caddy
 	# Le worker Laravel Rust envoie le code à compiler (/api/compilation, avec la session : limites par compte), attend
 	# le résultat sur le hub Mercure, puis télécharge le composant compilé (/compilations/). Le code de l'apprenant n'y
 	# tourne qu'une fois compilé en WebAssembly, sans accès au réseau (aucune interface wasi:http ne lui est donnée).
+	# En CSP, une adresse sans / final ne vaut que pour elle-même : /api/compilation/ couvre l'adresse de suivi
+	# (/api/compilation/<empreinte>), que le worker interroge quand Mercure est éteint ou muet.
 	@laravel_rust_worker path_regexp ^/build/assets/laravel-rust-worker[^/]*\.js$
-	header @laravel_rust_worker Content-Security-Policy "connect-src {$APP_URL}/envs/ {$APP_URL}/build/ {$APP_URL}/api/compilation {$APP_URL}/en/api/compilation {$APP_URL}/compilations/ {$APP_URL}/.well-known/mercure blob: data:"
+	header @laravel_rust_worker Content-Security-Policy "connect-src {$APP_URL}/envs/ {$APP_URL}/build/ {$APP_URL}/api/compilation {$APP_URL}/api/compilation/ {$APP_URL}/en/api/compilation {$APP_URL}/en/api/compilation/ {$APP_URL}/compilations/ {$APP_URL}/.well-known/mercure blob: data:"
 
 	# Les compilations Laravel Rust (service « compilateur ») : un dossier par empreinte de contenu, jamais réécrit,
 	# avec sa variante .gz (≈ 5 Mo au lieu de 15). Vide ou absent : 404.

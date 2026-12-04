@@ -10,6 +10,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ### Corrigé
 
+- **Laravel Rust** : « Failed to fetch » à la première compilation sans hub Mercure. La CSP du worker n'autorisait
+  que `/api/compilation` exactement, pas l'adresse de suivi `/api/compilation/<empreinte>` qu'il interroge.
 - **Hub Mercure** : avec `MERCURE_JWT_SECRET`, l'application ne démarrait plus (FrankenPHP 1.13.6 embarque
   Mercure 1.x, qui refuse `publisher_jwt` hors mode compatibilité). Le hub déclare `protocol_version_compatibility 8`,
   le protocole que parlent le relais et le navigateur. La CI valide désormais le Caddyfile module par module
