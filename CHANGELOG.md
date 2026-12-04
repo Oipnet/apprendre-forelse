@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.42.0 — 2026-12-04
+
 ### Ajouté
 
 - **Laravel Rust (bêta)** : runtime `laravel-rust-wasm` (`packages/runtime-laravel-rust`), profil `laravel-rust` et
