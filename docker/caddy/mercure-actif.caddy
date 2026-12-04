@@ -2,8 +2,13 @@
 # « relais-compilation » (app:compilation:relais), et le worker du navigateur l'y attend. Lecture anonyme : un sujet
 # est l'empreinte d'une compilation, et n'apprend rien de plus que l'adresse de suivi. Publication : jeton signé de
 # MERCURE_JWT_SECRET. Les deux blocs du Caddyfile qui l'importent (public et interne) partagent le même hub.
+# Mercure 1.x (FrankenPHP ≥ 1.13.6) refuse de démarrer avec publisher_jwt sans ce choix écrit : le mode compatibilité
+# garde le protocole 0.x (jeton « mercure », paramètre topic) que parlent le relais et le worker du navigateur. Il
+# assouplit la vérification des jetons (exp, aud et typ facultatifs) : seul le relais en signe, sur le réseau interne,
+# et la lecture est anonyme de toute façon. Passer au mode moderne (bloc issuer) = changer les deux côtés ensemble.
 (mercure) {
 	mercure {
+		protocol_version_compatibility 8
 		publisher_jwt {$MERCURE_JWT_SECRET} HS256
 		anonymous
 	}
