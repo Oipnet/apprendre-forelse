@@ -412,17 +412,21 @@ jobs:
             type=edge,branch=main
             type=sha,format=long,prefix=
 
-      # Le Caddyfile n'est lu qu'au démarrage du conteneur : une erreur de syntaxe ne se verrait qu'au déploiement.
-      # « adapt » le traduit en JSON sans rien démarrer, avec la même FrankenPHP que l'image (Dockerfile).
-      - name: Syntaxe du Caddyfile
+      # Le Caddyfile n'est lu qu'au démarrage du conteneur : une erreur ne se verrait qu'au déploiement.
+      # « validate » le traduit et prépare chaque module (Mercure compris) sans rien démarrer, avec la même FrankenPHP
+      # que l'image (Dockerfile). « adapt » ne suffisait pas : le 04/12, Mercure 1.x a refusé publisher_jwt au
+      # démarrage alors que la syntaxe passait. Le fichier du worker PHP est remplacé par un fichier vide.
+      - name: Caddyfile et modules
         run: |
           base=$(sed -n 's/^FROM \(dunglas\/frankenphp:[^ ]*\) AS php_base$/\1/p' Dockerfile)
+          public=$(mktemp -d) && touch "$public/index.php"
           # Avec et sans hub Mercure (docker/caddy/, choisi par docker-entrypoint.sh selon MERCURE_JWT_SECRET).
           for mode in eteint actif; do
             docker run --rm -e SERVER_NAME=:80 -e APP_URL=https://exemple.test -e MERCURE_MODE="$mode" \
               -e MERCURE_JWT_SECRET=cle-de-verification-de-la-syntaxe \
-              -v "$PWD/docker/Caddyfile:/etc/frankenphp/Caddyfile:ro" -v "$PWD/docker/caddy:/etc/frankenphp/caddy:ro" "$base" \
-              frankenphp adapt --config /etc/frankenphp/Caddyfile --adapter caddyfile > /dev/null
+              -v "$PWD/docker/Caddyfile:/etc/frankenphp/Caddyfile:ro" -v "$PWD/docker/caddy:/etc/frankenphp/caddy:ro" \
+              -v "$public:/app/platform/public:ro" "$base" \
+              frankenphp validate --config /etc/frankenphp/Caddyfile --adapter caddyfile
           done
 
       - name: Construire l'image

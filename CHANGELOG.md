@@ -8,6 +8,13 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Corrigé
+
+- **Hub Mercure** : avec `MERCURE_JWT_SECRET`, l'application ne démarrait plus (FrankenPHP 1.13.6 embarque
+  Mercure 1.x, qui refuse `publisher_jwt` hors mode compatibilité). Le hub déclare `protocol_version_compatibility 8`,
+  le protocole que parlent le relais et le navigateur. La CI valide désormais le Caddyfile module par module
+  (`frankenphp validate`) au lieu de sa seule syntaxe. Les blocs public et interne partagent un hub nommé, comme Mercure 1.x l'exige.
+
 ## 3.42.0 — 2026-12-04
 
 ### Ajouté
