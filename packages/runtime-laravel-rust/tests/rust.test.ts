@@ -60,4 +60,13 @@ describe.skipIf(!rustPret('rust'))('Rust sans framework compilé en wasm', () =>
 		expect(etats).toEqual({ on_salue_par_son_nom: 'passed', on_salue_en_anglais: 'failed' });
 		expect(resultat.cases.find((c) => c.status === 'failed')!.summary).toContain('Hello, Ada!');
 	});
+
+	it('rend chaque test à son fichier quand les fichiers de tests/ sont compilés ensemble', async () => {
+		const p = await project();
+		p.writeFile('tests/saluer.rs', 'use app::saluer;\n\n#[test]\nfn on_salue() {\n    assert_eq!(saluer("Léa"), "Bonjour, Léa !");\n}\n');
+		p.writeFile('tests/autre.rs', '#[test]\nfn un_autre_fichier() {\n    assert_eq!(1 + 1, 3);\n}\n');
+		const resultat = await p.runTests();
+		expect(Object.fromEntries(resultat.cases.map((c) => [c.name, c.file]))).toEqual({ on_salue: 'tests/saluer.rs', un_autre_fichier: 'tests/autre.rs' });
+		expect(resultat.cases.find((c) => c.status === 'failed')!.message).toContain('tests/autre.rs:3');
+	});
 });

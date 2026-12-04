@@ -41,17 +41,47 @@ mkdir -p "$PROJET/database/migrations" "$PROJET/tests"
 export CFLAGS_wasm32_wasip2="--sysroot=$ICI/.sysroot --target=wasm32-wasi"
 cd "$PROJET"
 rm -f "$SORTIE/erreurs.txt"
+# Cargo en JSON : les binaires produits, et le rendu complet de rustc (avec ses « help: »), que le format court perd.
 compiler() {
-    # Messages courts et sans couleur : c'est l'apprenant qui les lit.
-    if ! cargo "$@" --release --message-format short --color never > /dev/null 2> "$SORTIE/cargo.txt"; then
-        # Sans les avertissements des crates corrigés (correctifs/, des dépendances locales pour Cargo) : seul le code
-        # de l'apprenant l'intéresse.
-        grep -vE '^\s*(Compiling|Finished|Blocking|Locking)\b|^correctifs/|^warning: `[^`]+` \([^)]*\) generated ' "$SORTIE/cargo.txt" > "$SORTIE/erreurs.txt" || true
-        rm -f "$SORTIE/cargo.txt"
+    if ! cargo "$@" --release --message-format json --color never > "$SORTIE/cargo.json" 2> "$SORTIE/cargo.txt"; then
+        # Seuls les messages du code de l'apprenant, pas les avertissements des crates corrigés (correctifs/, des
+        # dépendances locales pour Cargo), puis le verdict de cargo (« could not compile … »).
+        node "$ICI/messages-cargo.mjs" erreurs "$PROJET" < "$SORTIE/cargo.json" > "$SORTIE/erreurs.txt"
+        grep -vE '^\s*(Compiling|Finished|Blocking|Locking)\b|^warning: `[^`]+` \([^)]*\) generated ' "$SORTIE/cargo.txt" >> "$SORTIE/erreurs.txt" || true
+        rm -f "$SORTIE/cargo.json" "$SORTIE/cargo.txt"
         exit 1
     fi
     rm -f "$SORTIE/cargo.txt"
 }
+
+# Tous les fichiers de tests/ dans un seul binaire, _ensemble : une édition de liens et une conversion jco (≈ 15 Mo
+# chacune) au lieu d'une par fichier, et un seul module à charger dans le navigateur. Chaque fichier en devient un
+# module (`#[path]`), ses tests s'appellent `fichier::test`, et src/project.ts (TESTS_REGROUPES) rend chacun à son
+# fichier. Les messages et les panics gardent le chemin tests/fichier.rs. Faux si un nom de fichier ne peut pas
+# servir de module (mot réservé, nom d'un crate, caractère interdit) ou si _ensemble.rs est pris : chaque fichier
+# reste alors un binaire.
+TESTS_REGROUPES=_ensemble
+regrouper_tests() {
+    local racine="$PROJET/tests/$TESTS_REGROUPES.rs" fichier nom
+    [ -e "$racine" ] && return 1
+    : > "$racine.tmp"
+    for fichier in "$PROJET"/tests/*.rs; do
+        [ -e "$fichier" ] || continue
+        nom="$(basename "$fichier" .rs)"
+        if ! [[ "$nom" =~ ^[a-z_][a-z0-9_]*$ ]] || [ "$nom" = _ ] || [[ " $NOMS_PRIS " == *" $nom "* ]]; then
+            rm -f "$racine.tmp"
+            return 1
+        fi
+        printf '#[path = "%s.rs"]\nmod %s;\n' "$nom" "$nom" >> "$racine.tmp"
+    done
+    mv "$racine.tmp" "$racine"
+}
+# Les mots réservés de Rust, et les crates qu'un fichier de tests peut utiliser (`use laravel::…`) : un module du même
+# nom les masquerait.
+NOMS_PRIS="as async await break const continue crate dyn else enum extern false fn for gen if impl in let loop match
+mod move mut pub ref return self static struct super trait true try type unsafe use where while yield abstract become
+box do final macro override priv typeof unsized virtual app std core alloc proc_macro test laravel serde axum http
+tokio tower wit_bindgen"
 
 if [ "$QUOI" != tests ]; then
     rm -rf "$SORTIE/app"
@@ -64,22 +94,17 @@ if [ "$QUOI" != tests ]; then
     fi
 fi
 if [ "$QUOI" != app ]; then
-    # --no-run donne le binaire de chaque fichier de tests/ ; on ne garde que les tests d'intégration (pas ceux de
-    # la bibliothèque ni de l'exemple), un composant par fichier.
-    compiler test --no-run --tests
+    # Les tests d'intégration seulement : --tests compilerait aussi ceux de la bibliothèque et de l'exemple.
+    if regrouper_tests; then
+        compiler test --no-run --test "$TESTS_REGROUPES"
+    else
+        compiler test --no-run --test '*'
+    fi
     rm -rf "$SORTIE/tests"
     mkdir -p "$SORTIE/tests"
-    cargo test --release --no-run --tests --message-format json --color never 2> /dev/null \
-        | node -e '
-            let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
-                for (const line of s.split("\n")) {
-                    if (!line.startsWith("{")) continue;
-                    const m = JSON.parse(line);
-                    if (m.reason === "compiler-artifact" && m.executable && m.target.kind.includes("test") && m.target.src_path.includes("/tests/"))
-                        console.log(m.target.name + "\t" + m.executable);
-                }
-            });' \
+    node "$ICI/messages-cargo.mjs" tests "$PROJET" < "$SORTIE/cargo.json" \
         | while IFS=$'\t' read -r nom binaire; do
             "$JCO" transpile "$binaire" -o "$SORTIE/tests/$nom" --name "$nom" --instantiation async --quiet
         done
 fi
+rm -f "$SORTIE/cargo.json"

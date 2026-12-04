@@ -8,6 +8,16 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Modifié
+
+- **Laravel Rust** : les tests compilent plus vite (environ 14 s → 9 s sur un cœur après une modification).
+  - Les fichiers de `tests/` forment un seul binaire : une édition de liens et une conversion jco au lieu d'une par
+    fichier, et un seul module de 15 Mo à charger dans le navigateur.
+  - Les tests de la bibliothèque ne sont plus compilés pour rien.
+  - Il n'y a plus de deuxième passe de cargo.
+- **Laravel Rust** : les erreurs de compilation sont complètes, avec les `help:` et `note:` de rustc (« try using
+  a conversion method: `.to_string()` »), au lieu du format court de cargo qui les retirait.
+
 ## 3.42.2 — 2026-12-04
 
 ### Corrigé
