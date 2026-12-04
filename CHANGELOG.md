@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.42.1 — 2026-12-04
+
 ### Corrigé
 
 - **Laravel Rust** : « Failed to fetch » à la première compilation sans hub Mercure. La CSP du worker n'autorisait
