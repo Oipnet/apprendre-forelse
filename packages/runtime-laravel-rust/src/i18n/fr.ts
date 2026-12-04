@@ -15,6 +15,7 @@ export const fr = {
 		timeout: 'La compilation n\'a pas répondu à temps. Réessayez dans un instant.',
 		http: (status: number) => `le serveur de compilation a répondu HTTP ${status}`,
 		session: 'Votre session a expiré : rechargez la page.',
+		reseau: 'Le serveur de compilation est injoignable : vérifiez votre connexion, puis rechargez la page.',
 		panic: 'L\'application s\'est arrêtée sur une erreur (panic) :',
 	},
 	programme: {
