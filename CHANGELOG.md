@@ -44,6 +44,10 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
   ainsi que le catalogue de paquets du bac à sable Symfony. Le mentor parle de Symfony 8.2.
 - **RateLimiter dans `symfony-8-2-dev`** (`symfony/rate-limiter` 8.2.0), pour les exercices sur `#[RateLimit]`.
 
+### Corrigé
+
+- **Préproduction par lancement manuel** : « Run workflow » sur main publie désormais l'image ; sans elle, le déploiement de la préproduction échouait (image vide).
+
 ### Sécurité
 
 - **ws 8.23.0** dans le playground (surcharge npm) : GHSA-37g9-w4hg-h9qr (épuisement mémoire par réponses pong) bloquait l'audit npm de la CI.
