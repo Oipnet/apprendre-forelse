@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.42.2 — 2026-12-04
+
 ### Corrigé
 
 - **Workers** : leurs scripts ne sont plus en cache « immutable » mais revalidés (`no-cache`). Leur CSP arrive avec
