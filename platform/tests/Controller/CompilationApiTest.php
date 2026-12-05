@@ -62,6 +62,10 @@ final class CompilationApiTest extends WebTestCase
         mkdir($this->dossier.'/en-cours');
         rename($this->dossier.'/demandes/'.$empreinte.'.json', $this->dossier.'/en-cours/'.$empreinte.'.json');
         $this->assertSame(0, $this->json($this->client, 'GET', $reponse['suivi'])['position']);
+        // Pendant la compilation : l'étape et le journal du compilateur, pour la popin du playground.
+        file_put_contents($this->dossier.'/en-cours/'.$empreinte.'.progres.json', json_encode(['etape' => 'compilation', 'journal' => "$ cargo build\n   Compiling projet v0.1.0"]));
+        $suivi = $this->json($this->client, 'GET', $reponse['suivi']);
+        $this->assertSame(['compilation', "$ cargo build\n   Compiling projet v0.1.0"], [$suivi['etape'], $suivi['journal']]);
         mkdir($this->dossier.'/resultats/'.$empreinte, 0o777, true);
         file_put_contents($this->dossier.'/resultats/'.$empreinte.'/etat.json', json_encode(['etat' => 'pret', 'app' => 'app/app.js']));
 

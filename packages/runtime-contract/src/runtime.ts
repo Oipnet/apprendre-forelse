@@ -126,6 +126,30 @@ export interface BootProgress {
 	label: string;
 }
 
+/**
+ * Où en est une compilation (runtimes compilés : Laravel Rust, Rust), de la file d'attente au chargement du résultat.
+ * Le runtime en envoie autant qu'il veut ; la page affiche le dernier.
+ */
+export interface CompileProgress {
+	/** L'aperçu (app) ou les tests. */
+	target: 'app' | 'tests';
+	/**
+	 * queued : dans la file du serveur (`position` : 1 = la prochaine) ; compiling (cargo), converting (jco) : chez le
+	 * compilateur ; loading : téléchargement et démarrage du résultat ; done ; failed (`errors`).
+	 */
+	phase: 'queued' | 'compiling' | 'converting' | 'loading' | 'done' | 'failed';
+	position?: number;
+	/** Ce que le compilateur a écrit jusque-là (ses commandes et leur sortie), dernières lignes. */
+	log?: string;
+	/** Les messages du compilateur, quand la compilation échoue. */
+	errors?: string;
+	/** Depuis le début de la demande. */
+	elapsedMs: number;
+}
+
+/** Le résultat d'une compilation demandée par la page (Runtime.compile). */
+export type CompileResult = { ok: true; durationMs: number } | { ok: false; errors: string; durationMs: number };
+
 export interface Runtime {
 	boot(env: EnvironmentSpec, onProgress?: (p: BootProgress) => void): Promise<void>;
 	/** Chemins relatifs à la racine du projet (ex. src/pages/menu.vue). */
@@ -138,6 +162,14 @@ export interface Runtime {
 	deleteFile(path: string): Promise<void>;
 	request(request: HttpRequest): Promise<HttpResponse>;
 	runTests(grading?: Grading): Promise<TestRunResult>;
+	/**
+	 * Facultatif : un runtime compilé (Laravel Rust, Rust) ne recompile que sur demande. Les fichiers modifiés restent
+	 * en attente, l'aperçu garde la dernière compilation, et la page offre un bouton « Compiler ». Les tests compilent
+	 * eux-mêmes ce qui a changé. La progression arrive par onCompileProgress.
+	 */
+	compile?(): Promise<CompileResult>;
+	/** Facultatif, avec compile : chaque étape d'une compilation, demandée par la page ou par les tests. */
+	onCompileProgress?(listener: (progress: CompileProgress) => void): void;
 	/**
 	 * Facultatif : la console du projet (celle que déclare le profil), arguments déjà découpés, exécutée
 	 * dans le projet de l'aperçu. Un runtime sans console ne la déclare pas : la page n'offre alors ni champ

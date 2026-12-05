@@ -9,6 +9,8 @@ export type {
 	TestCaseResult,
 	TestStatus,
 	CommandResult,
+	CompileProgress,
+	CompileResult,
 	DatabaseSnapshot,
 	DatabaseTable,
 	DatabaseValue,

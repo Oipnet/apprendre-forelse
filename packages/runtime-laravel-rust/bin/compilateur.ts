@@ -11,6 +11,10 @@
  *
  * Une demande dit son genre (`projet`) : laravel-rust (rust/projet/) ou rust, sans framework (rust/projet-rust/).
  *
+ * Pendant la compilation, en-cours/<empreinte>.progres.json dit où elle en est (cargo ou jco) et ce que le compilateur
+ * a écrit (journal.txt de rust/compiler.sh) : la plateforme le sert à l'adresse de suivi et le relais le publie sur
+ * Mercure, pour la popin de compilation du playground.
+ *
  * Variables : COMPILATIONS_DIR (/compilations), COMPILATEUR_ID (nom de la machine), COMPILATION_DELAI (secondes,
  * 180), LARAVEL_RUST_PROJET et RUST_PROJET (les projets Cargo de travail, inscriptibles ; voir rust/compiler.sh).
  */
@@ -37,6 +41,8 @@ const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
 
 type Quoi = 'app' | 'tests';
 type Genre = keyof typeof PROJETS;
+/** Où en est une compilation : l'étape, et les dernières lignes du journal. */
+type Progres = { etape: 'compilation' | 'conversion'; journal: string };
 type Etat = { etat: 'pret'; app?: string; tests?: Record<string, string>; duree: number } | { etat: 'erreur'; erreurs: string; provisoire?: boolean; duree: number };
 
 const journal = (texte: string) => process.stdout.write(`${new Date().toISOString()} [${ID}] ${texte}\n`);
@@ -88,17 +94,42 @@ function isLien(chemin: string): boolean {
 	}
 }
 
-/** `delai_s` : celui d'une demande d'apprenant par défaut, 0 pour aucun (le préchauffage part d'un cache vide). */
-function compiler(source: string, sortie: string, quoi: Quoi, genre: Genre, delai_s = DELAI_S): Promise<{ code: number | null; tue: boolean }> {
+/**
+ * `delai_s` : celui d'une demande d'apprenant par défaut, 0 pour aucun (le préchauffage part d'un cache vide).
+ * `suivre` : appelé deux fois par seconde pendant la compilation, avec ce que dit le journal.
+ */
+function compiler(source: string, sortie: string, quoi: Quoi, genre: Genre, delai_s = DELAI_S, suivre?: (progres: Progres) => void): Promise<{ code: number | null; tue: boolean }> {
 	return new Promise((resolve) => {
+		const minuteur = suivre ? setInterval(() => suivre(lireJournal(sortie)), 500) : undefined;
 		const enfant = execFile(SCRIPT, [source, sortie, quoi, genre], { maxBuffer: 1 << 26, timeout: delai_s * 1000, killSignal: 'SIGKILL' }, (error) => {
+			clearInterval(minuteur);
 			resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, tue: enfant.killed || error?.signal === 'SIGKILL' });
 		});
 	});
 }
 
+/**
+ * Le journal de rust/compiler.sh, pour l'apprenant : ses commandes et ce qu'elles écrivent, sans les résumés
+ * d'avertissements des crates corrigés (correctifs/), qui ne le concernent pas, ni les dossiers du serveur. L'étape est celle de la dernière
+ * commande.
+ */
+function lireJournal(sortie: string): Progres {
+	let texte = '';
+	try {
+		texte = readFileSync(join(sortie, 'journal.txt'), 'utf8');
+	} catch {
+		// pas encore de journal
+	}
+	const lignes = texte.split('\n')
+		.filter((l) => l.trim() && !/^correctifs\/|^warning: `[^`]+` \([^)]*\) generated /.test(l))
+		// « Compiling projet v0.1.0 (/travail/…) » : le dossier du serveur ne dit rien à l'apprenant.
+		.map((l) => l.replace(/ \(\/[^)]*\)$/, ''));
+	const derniere = lignes.findLast((l) => l.startsWith('$ '));
+	return { etape: derniere?.startsWith('$ jco ') ? 'conversion' : 'compilation', journal: lignes.slice(-40).join('\n') };
+}
+
 /** Compile une demande dans un dossier temporaire, et dit ce qu'il en est. */
-async function traiter(fichiers: Record<string, string>, quoi: Quoi, genre: Genre, sortie: string): Promise<Etat> {
+async function traiter(fichiers: Record<string, string>, quoi: Quoi, genre: Genre, sortie: string, suivre?: (progres: Progres) => void): Promise<Etat> {
 	const debut = Date.now();
 	const duree = () => Math.round((Date.now() - debut) / 100) / 10;
 	const source = join(sortie, '.source');
@@ -107,7 +138,7 @@ async function traiter(fichiers: Record<string, string>, quoi: Quoi, genre: Genr
 		mkdirSync(dirname(join(source, chemin)), { recursive: true });
 		writeFileSync(join(source, chemin), contenu);
 	}
-	const { code, tue } = await compiler(source, sortie, quoi, genre);
+	const { code, tue } = await compiler(source, sortie, quoi, genre, DELAI_S, suivre);
 	rmSync(source, { recursive: true, force: true });
 	if (tue) return { etat: 'erreur', erreurs: `La compilation a dépassé ${DELAI_S} secondes.`, provisoire: true, duree: duree() };
 	const erreurs = join(sortie, 'erreurs.txt');
@@ -171,22 +202,34 @@ async function service(): Promise<void> {
 			continue;
 		}
 		const final = join(DOSSIER, 'resultats', demande.empreinte);
+		const progres = join(DOSSIER, 'en-cours', `${demande.empreinte}.progres.json`);
+		let dernier = '';
+		// Écrit à côté puis renommé : la plateforme ne lit jamais un fichier à moitié écrit.
+		const suivre = (p: Progres) => {
+			const json = JSON.stringify(p);
+			if (json === dernier) return;
+			dernier = json;
+			writeFileSync(`${progres}.tmp`, json);
+			renameSync(`${progres}.tmp`, progres);
+		};
 		const temporaire = join(DOSSIER, 'resultats', `.${demande.empreinte}.${randomBytes(4).toString('hex')}.tmp`);
 		let etat: Etat;
 		try {
 			const { quoi, fichiers, projet = 'laravel-rust' } = JSON.parse(readFileSync(demande.fichier, 'utf8')) as { quoi: Quoi; fichiers: Record<string, string>; projet?: string };
 			mkdirSync(temporaire, { recursive: true });
 			etat = (quoi === 'app' || quoi === 'tests') && Object.hasOwn(PROJETS, projet)
-				? await traiter(fichiers, quoi, projet as Genre, temporaire)
+				? await traiter(fichiers, quoi, projet as Genre, temporaire, suivre)
 				: { etat: 'erreur', erreurs: 'Demande illisible.', duree: 0 };
 		} catch (error) {
 			etat = { etat: 'erreur', erreurs: `Demande illisible : ${error instanceof Error ? error.message : String(error)}`, provisoire: true, duree: 0 };
 		}
 		writeFileSync(join(temporaire, 'etat.json'), JSON.stringify(etat));
 		rmSync(join(temporaire, 'erreurs.txt'), { force: true });
+		rmSync(join(temporaire, 'journal.txt'), { force: true });
 		rmSync(final, { recursive: true, force: true });
 		renameSync(temporaire, final);
 		rmSync(demande.fichier, { force: true });
+		rmSync(progres, { force: true });
 		journal(`${demande.empreinte.slice(0, 12)} : ${etat.etat} en ${etat.duree} s`);
 	}
 }

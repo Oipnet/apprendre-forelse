@@ -3,16 +3,18 @@
  *
  * Contrairement à Goravel (framework compilé, code de l'apprenant interprété), Rust n'a pas d'interpréteur : tout
  * le projet est compilé en composant WebAssembly par un compilateur (le serveur dans le navigateur, Cargo en local
- * sous Node). Modifier un fichier Rust rend donc la compilation périmée : la requête suivante recompile (deux à
- * trois secondes, le reste du projet étant en cache), puis démarre une instance neuve. La base SQLite de l'aperçu
- * vit en mémoire dans l'instance : elle repart de zéro à chaque recompilation, migrations rejouées.
+ * sous Node). Modifier un fichier Rust rend donc la compilation périmée : la requête suivante recompile (quelques
+ * secondes, le reste du projet étant en cache), puis démarre une instance neuve. Dans le playground
+ * (compileOnDemand), on ne recompile que sur demande (bouton « Compiler ») : l'aperçu garde la dernière compilation.
+ * La base SQLite de l'aperçu vit en mémoire dans l'instance : elle repart de zéro à chaque recompilation, migrations
+ * rejouées.
  *
  * Un projet Rust sans framework (environnement rust-1) n'a pas de serveur : son aperçu est la sortie du programme
  * src/main.rs, relancé à chaque affichage, comme un `cargo run`. Ses tests sont des #[test] ordinaires.
  *
  * Partagé par le worker du playground et par le lanceur de content:check (bin/tests.ts) : même code, même verdict.
  */
-import { gradeOwnTests, type Grading, type HttpRequest, type HttpResponse, type TestCaseResult, type TestRunResult } from '@forelse/runtime-contract';
+import { gradeOwnTests, type CompileProgress, type CompileResult, type Grading, type HttpRequest, type HttpResponse, type TestCaseResult, type TestRunResult } from '@forelse/runtime-contract';
 import { hote, type Shim } from './hote.ts';
 import { catalogue, type Messages } from './i18n/index.ts';
 
@@ -51,13 +53,23 @@ export interface Compilation {
 
 export interface EchecDeCompilation {
 	ok: false;
-	/** Les messages du compilateur Rust, tels quels (format court de Cargo). */
+	/** Les messages du compilateur Rust, tels quels (rendu complet de rustc). */
 	erreurs: string;
+}
+
+/**
+ * Où en est une compilation chez le serveur : sa place dans la file (0 : un compilateur l'a prise), puis l'étape
+ * (cargo, ou la conversion par jco) et les dernières lignes que le compilateur a écrites.
+ */
+export interface Suivi {
+	position?: number;
+	etape?: 'compilation' | 'conversion';
+	journal?: string;
 }
 
 /** Celui qui compile : le serveur (worker du navigateur) ou Cargo en local (bin/tests.ts). */
 export interface Compilateur {
-	compiler(fichiers: Record<string, string>, quoi: Quoi, onStatus?: (texte: string) => void): Promise<Compilation | EchecDeCompilation>;
+	compiler(fichiers: Record<string, string>, quoi: Quoi, onSuivi?: (suivi: Suivi) => void): Promise<Compilation | EchecDeCompilation>;
 }
 
 /** De quoi charger un module JS transpilé et ses modules WebAssembly (fetch dans le navigateur, fichiers sous Node). */
@@ -83,8 +95,13 @@ export interface ProjectOptions {
 	basePath?: string;
 	/** Journaux de l'application (println!, tracing), pour le débogage. */
 	onOutput?: (text: string) => void;
-	/** Où en est la compilation, pour la barre de statut. */
-	onStatus?: (text: string) => void;
+	/** Chaque étape d'une compilation (la popin du playground). */
+	onCompile?: (progress: CompileProgress) => void;
+	/**
+	 * Ne recompiler l'aperçu que sur demande (compile()) : une modification ne le rend pas périmé. Les tests compilent
+	 * toujours le code tel qu'il est.
+	 */
+	compileOnDemand?: boolean;
 	/** La langue de la page (« en » sous /en) : celle des messages du runtime. */
 	locale?: string;
 	/** Laravel Rust (par défaut) ou Rust sans framework : décide de ce que montre l'aperçu. */
@@ -98,7 +115,12 @@ interface Programme {
 
 export class LaravelRustProject {
 	private readonly files = new Map<string, string>();
+	/** La dernière compilation de l'aperçu. */
+	private compilation: Promise<Compilation | EchecDeCompilation> | null = null;
+	/** L'instance qui sert l'aperçu, démarrée sur cette compilation (une neuve après un panic). */
 	private app: Promise<Application | Programme | EchecDeCompilation> | null = null;
+	/** Le début de la compilation en cours, par cible : le temps écoulé de chaque étape signalée. */
+	private readonly debuts: Record<Quoi, number> = { app: 0, tests: 0 };
 	private readonly basePath: string;
 	private readonly m: Messages;
 
@@ -121,7 +143,7 @@ export class LaravelRustProject {
 	writeFile(path: string, content: string): void {
 		if (this.files.get(path) === content) return;
 		this.files.set(path, content);
-		if (SOURCES.test(path)) this.app = null;
+		if (SOURCES.test(path)) this.perimer();
 	}
 
 	readFile(path: string): string | null {
@@ -129,7 +151,17 @@ export class LaravelRustProject {
 	}
 
 	deleteFile(path: string): void {
-		if (this.files.delete(path) && SOURCES.test(path)) this.app = null;
+		if (this.files.delete(path) && SOURCES.test(path)) this.perimer();
+	}
+
+	/** Compile l'aperçu tel qu'il est maintenant, puis démarre une instance neuve dessus. */
+	async compile(): Promise<CompileResult> {
+		const started = performance.now();
+		this.compilation = null;
+		this.app = null;
+		const app = await this.demarrer();
+		const durationMs = Math.round(performance.now() - started);
+		return app.ok ? { ok: true, durationMs } : { ok: false, errors: app.erreurs, durationMs };
 	}
 
 	listFiles(): string[] {
@@ -155,7 +187,8 @@ export class LaravelRustProject {
 		try {
 			reponse = app.instance.handle(request.method, url, Object.entries(request.headers), request.body ?? new Uint8Array());
 		} catch (error) {
-			// Un panic Rust arrête l'instance (trap WebAssembly) : la suivante repartira d'une instance neuve.
+			// Un panic Rust arrête l'instance (trap WebAssembly) : la suivante repartira d'une instance neuve, sur la même
+			// compilation.
 			this.app = null;
 			return this.pageErreur(`${this.m.compilation.panic}\n\n${this.dernieresLignes()}\n${error instanceof Error ? error.message : String(error)}`, started, 500);
 		}
@@ -192,22 +225,56 @@ export class LaravelRustProject {
 
 	private journal: string[] = [];
 
+	/** Une modification du code Rust : l'aperçu est à recompiler, sauf en compilation à la demande. */
+	private perimer(): void {
+		if (this.options.compileOnDemand) return;
+		this.compilation = null;
+		this.app = null;
+	}
+
+	/** Fait compiler, en signalant chaque étape : la file, le compilateur, puis l'échec s'il y en a un. */
+	private async compiler(fichiers: Record<string, string>, quoi: Quoi): Promise<Compilation | EchecDeCompilation> {
+		this.debuts[quoi] = performance.now();
+		this.signaler(quoi, { phase: 'queued' });
+		try {
+			const compilation = await this.compilateur.compiler(fichiers, quoi, (suivi) => this.signaler(quoi, suivi.position
+				? { phase: 'queued', position: suivi.position }
+				: { phase: suivi.etape === 'conversion' ? 'converting' : 'compiling', log: suivi.journal }));
+			if (!compilation.ok) this.signaler(quoi, { phase: 'failed', errors: compilation.erreurs });
+			return compilation;
+		} catch (error) {
+			this.signaler(quoi, { phase: 'failed', errors: error instanceof Error ? error.message : String(error) });
+			throw error;
+		}
+	}
+
+	private signaler(quoi: Quoi, progress: Omit<CompileProgress, 'target' | 'elapsedMs'>): void {
+		this.options.onCompile?.({ target: quoi, elapsedMs: Math.round(performance.now() - this.debuts[quoi]), ...progress });
+	}
+
 	/** Compile si besoin, puis démarre une instance de l'aperçu (sa base est neuve). */
 	private demarrer(): Promise<{ ok: true; instance: Application } | { ok: true; programme: string } | EchecDeCompilation> {
 		this.app ??= (async () => {
-			const compilation = await this.compilateur.compiler(this.sources(), 'app', this.options.onStatus);
+			this.compilation ??= this.compiler(this.sources(), 'app');
+			const compilation = await this.compilation;
 			if (!compilation.ok) return compilation;
-			if (this.options.genre === 'rust') return { programme: compilation.app! };
-			this.options.onStatus?.(this.m.compilation.loading);
+			if (this.options.genre === 'rust') {
+				this.signaler('app', { phase: 'done' });
+				return { programme: compilation.app! };
+			}
+			this.signaler('app', { phase: 'loading' });
 			this.journal = [];
 			const instance = await this.instancier(compilation.app!, ['app'], (ligne) => {
 				this.journal.push(ligne);
 				if (this.journal.length > 200) this.journal.shift();
 				this.options.onOutput?.(`${ligne}\n`);
 			});
+			this.signaler('app', { phase: 'done' });
 			return instance as unknown as Application;
 		})().catch((error: unknown) => {
+			this.signaler('app', { phase: 'failed', errors: error instanceof Error ? error.message : String(error) });
 			this.app = null;
+			this.compilation = null;
 			throw error;
 		});
 		return this.app.then((app) => {
@@ -242,17 +309,24 @@ export class LaravelRustProject {
 	}
 
 	private async testRun(files: Map<string, string>): Promise<TestRunResult> {
-		const compilation = await this.compilateur.compiler(this.sources(files), 'tests', this.options.onStatus);
+		const compilation = await this.compiler(this.sources(files), 'tests');
 		if (!compilation.ok) {
 			return { exitCode: 1, cases: [], output: `${this.m.tests.compileFailed}\n\n${compilation.erreurs.trim()}\nFAIL`, durationMs: 0 };
 		}
 		const cases: TestCaseResult[] = [];
 		const sorties: string[] = [];
+		// Le premier lancement télécharge et compile le module des tests (≈ 5 Mo) : l'étape « chargement ».
+		this.signaler('tests', { phase: 'loading' });
+		let charge = false;
 		for (const [binaire, url] of Object.entries(compilation.tests ?? {})) {
 			// Rust arrête le programme au premier panic sur wasm (panic=abort) : libtest ne peut pas rattraper un test
 			// en échec et passer au suivant. On liste donc les tests, puis chacun tourne dans sa propre instance.
 			const liste: string[] = [];
 			await this.executer(url, [binaire, '--list', '--format=terse'], liste);
+			if (!charge) {
+				charge = true;
+				this.signaler('tests', { phase: 'done' });
+			}
 			const noms = liste.flatMap((l) => (/^(.+): test$/.exec(l)?.[1] ? [/^(.+): test$/.exec(l)![1]] : []));
 			const regroupes = binaire === TESTS_REGROUPES;
 			for (const test of noms) {
@@ -271,6 +345,7 @@ export class LaravelRustProject {
 				sorties.push(lus.sortie);
 			}
 		}
+		if (!charge) this.signaler('tests', { phase: 'done' });
 		const failed = cases.filter((c) => c.status === 'failed' || c.status === 'error').length;
 		const passed = cases.filter((c) => c.status === 'passed').length;
 		const output = `${sorties.join('\n').trim()}\n${failed || cases.length === 0 ? 'FAIL' : 'PASS'}  ${this.m.tests.summary(passed, failed)}`;

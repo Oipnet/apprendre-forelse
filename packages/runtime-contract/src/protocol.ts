@@ -1,7 +1,10 @@
-import type { BootProgress, EnvironmentSpec, Runtime } from './runtime.ts';
+import type { BootProgress, CompileProgress, EnvironmentSpec, Runtime } from './runtime.ts';
 
-/** Méthodes exposées par un worker : exactement celles du Runtime (sauf l'abonnement aux redémarrages, local à la page). */
-export type WorkerMethod = Exclude<keyof Runtime, 'onRestart'>;
+/**
+ * Méthodes exposées par un worker : exactement celles du Runtime, sauf les abonnements (redémarrages, progression
+ * des compilations), locaux à la page : la progression arrive par des messages `compile`.
+ */
+export type WorkerMethod = Exclude<keyof Runtime, 'onRestart' | 'onCompileProgress'>;
 
 /** Les méthodes qu'un runtime peut ne pas avoir (runCommand, inspectDatabase) : un worker peut ne pas les servir. */
 export type OptionalWorkerMethod = { [M in WorkerMethod]-?: undefined extends Runtime[M] ? M : never }[WorkerMethod];
@@ -29,4 +32,5 @@ export type WorkerMessage =
 	| { type: 'result'; id: number; result: unknown }
 	| { type: 'error'; id: number; error: string }
 	| { type: 'progress'; progress: BootProgress }
+	| { type: 'compile'; progress: CompileProgress }
 	| { type: 'pong' };

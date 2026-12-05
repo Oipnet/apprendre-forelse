@@ -12,6 +12,8 @@
 #                    (export handle), ou le programme src/main.rs d'un projet Rust (export run, comme les tests)
 #   <sortie>/tests/  les tests (cargo test), transpilés de même
 #   <sortie>/erreurs.txt si la compilation échoue (code de sortie 1)
+#   <sortie>/journal.txt chaque commande (« $ cargo … », « $ jco … ») suivie de ce qu'elle écrit, au fil de l'eau :
+#                    bin/compilateur.ts le relaie au navigateur pendant la compilation
 set -euo pipefail
 ICI="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$(cd "${1:?usage : compiler.sh <fichiers> <sortie> [app|tests|tout]}" && pwd)"
@@ -40,18 +42,32 @@ mkdir -p "$PROJET/database/migrations" "$PROJET/tests"
 
 export CFLAGS_wasm32_wasip2="--sysroot=$ICI/.sysroot --target=wasm32-wasi"
 cd "$PROJET"
-rm -f "$SORTIE/erreurs.txt"
+rm -f "$SORTIE/erreurs.txt" "$SORTIE/journal.txt"
+JOURNAL="$SORTIE/journal.txt"
+touch "$JOURNAL"
+# Une commande, dans le journal, comme on la taperait.
+annoncer() {
+    printf '$ %s\n' "$*" >> "$JOURNAL"
+}
 # Cargo en JSON : les binaires produits, et le rendu complet de rustc (avec ses « help: »), que le format court perd.
 compiler() {
-    if ! cargo "$@" --release --message-format json --color never > "$SORTIE/cargo.json" 2> "$SORTIE/cargo.txt"; then
+    annoncer cargo "$@" --release
+    # Sa sortie d'erreur (« Compiling … », « Finished … ») va au journal ; le verdict d'un échec en est la fin.
+    local debut
+    debut=$(($(wc -l < "$JOURNAL") + 1))
+    if ! cargo "$@" --release --message-format json --color never > "$SORTIE/cargo.json" 2>> "$JOURNAL"; then
         # Seuls les messages du code de l'apprenant, pas les avertissements des crates corrigés (correctifs/, des
         # dépendances locales pour Cargo), puis le verdict de cargo (« could not compile … »).
         node "$ICI/messages-cargo.mjs" erreurs "$PROJET" < "$SORTIE/cargo.json" > "$SORTIE/erreurs.txt"
-        grep -vE '^\s*(Compiling|Finished|Blocking|Locking)\b|^warning: `[^`]+` \([^)]*\) generated ' "$SORTIE/cargo.txt" >> "$SORTIE/erreurs.txt" || true
-        rm -f "$SORTIE/cargo.json" "$SORTIE/cargo.txt"
+        tail -n "+$debut" "$JOURNAL" | grep -vE '^\s*(Compiling|Finished|Blocking|Locking)\b|^warning: `[^`]+` \([^)]*\) generated ' >> "$SORTIE/erreurs.txt" || true
+        rm -f "$SORTIE/cargo.json"
         exit 1
     fi
-    rm -f "$SORTIE/cargo.txt"
+}
+# La conversion d'un composant pour le navigateur.
+transpiler() {
+    annoncer jco transpile "$3.wasm"
+    "$JCO" transpile "$1" -o "$2" --name "$3" --instantiation async --quiet 2>> "$JOURNAL"
 }
 
 # Tous les fichiers de tests/ dans un seul binaire, _ensemble : une édition de liens et une conversion jco (≈ 15 Mo
@@ -87,10 +103,10 @@ if [ "$QUOI" != tests ]; then
     rm -rf "$SORTIE/app"
     if [ "$GENRE" = rust ]; then
         compiler build --bin app
-        "$JCO" transpile "$CIBLE/wasm32-wasip2/release/app.wasm" -o "$SORTIE/app" --name app --instantiation async --quiet
+        transpiler "$CIBLE/wasm32-wasip2/release/app.wasm" "$SORTIE/app" app
     else
         compiler build --example composant
-        "$JCO" transpile "$CIBLE/wasm32-wasip2/release/examples/composant.wasm" -o "$SORTIE/app" --name app --instantiation async --quiet
+        transpiler "$CIBLE/wasm32-wasip2/release/examples/composant.wasm" "$SORTIE/app" app
     fi
 fi
 if [ "$QUOI" != app ]; then
@@ -104,7 +120,7 @@ if [ "$QUOI" != app ]; then
     mkdir -p "$SORTIE/tests"
     node "$ICI/messages-cargo.mjs" tests "$PROJET" < "$SORTIE/cargo.json" \
         | while IFS=$'\t' read -r nom binaire; do
-            "$JCO" transpile "$binaire" -o "$SORTIE/tests/$nom" --name "$nom" --instantiation async --quiet
+            transpiler "$binaire" "$SORTIE/tests/$nom" "$nom"
         done
 fi
 rm -f "$SORTIE/cargo.json"

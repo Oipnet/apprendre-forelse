@@ -12,6 +12,7 @@ use Symfony\Component\Filesystem\Filesystem;
  *
  *     demandes/<empreinte>.json     déposée ici (quoi, fichiers), du plus ancien au plus récent
  *     en-cours/<empreinte>.json     prise par un compilateur (renommage : un seul la prend)
+ *     en-cours/<empreinte>.progres.json  où elle en est : l'étape (cargo, jco) et le journal du compilateur
  *     resultats/<empreinte>/        etat.json, puis app/ ou tests/ : servis par Caddy sous /compilations/
  *     compilateurs/<id>.json        chaque compilateur y dit qu'il vit (toutes les 5 s) et sa version
  *
@@ -105,6 +106,39 @@ final readonly class CompilationStore
         $index = array_search($this->directory.'/demandes/'.$empreinte.'.json', $demandes, true);
 
         return false === $index ? null : $index + 1;
+    }
+
+    /**
+     * Où en est une compilation prise par un compilateur : son étape et les dernières lignes de son journal, ou null.
+     *
+     * @return array{etape: string, journal: string}|null
+     */
+    public function progres(string $empreinte): ?array
+    {
+        $data = json_decode((string) @file_get_contents($this->directory.'/en-cours/'.$empreinte.'.progres.json'), true);
+        if (!\is_array($data) || !\is_string($data['etape'] ?? null) || !\is_string($data['journal'] ?? null)) {
+            return null;
+        }
+
+        return ['etape' => $data['etape'], 'journal' => $data['journal']];
+    }
+
+    /**
+     * Les progressions écrites depuis l'instant donné, pour le relais Mercure.
+     *
+     * @return array<string, int> empreinte => date de la progression
+     */
+    public function progresDepuis(int $depuis): array
+    {
+        $progres = [];
+        foreach (glob($this->directory.'/en-cours/*.progres.json') ?: [] as $file) {
+            $date = (int) @filemtime($file);
+            if ($date >= $depuis) {
+                $progres[basename($file, '.progres.json')] = $date;
+            }
+        }
+
+        return $progres;
     }
 
     public function longueur(): int

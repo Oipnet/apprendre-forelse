@@ -4,7 +4,7 @@
  */
 import * as shim from '@bytecodealliance/preview2-shim';
 import { unzipSync } from 'fflate';
-import { serveRuntime, type BootProgress, type EnvironmentSpec, type HttpRequest, type HttpResponse, type Runtime } from '@forelse/runtime-contract';
+import { serveRuntime, type BootProgress, type CompileProgress, type EnvironmentSpec, type HttpRequest, type HttpResponse, type Runtime } from '@forelse/runtime-contract';
 import type { Shim } from '../hote.ts';
 import { catalogue, type Messages } from '../i18n/index.ts';
 import { LaravelRustProject, genreDe, type Chargeur } from '../project.ts';
@@ -13,8 +13,6 @@ import { CompilateurServeur } from './serveur.ts';
 let project: LaravelRustProject | undefined;
 /** Les textes, dans la langue de la page (option « locale » du démarrage) : le français avant le démarrage. */
 let m: Messages = catalogue('fr');
-/** Où en est la compilation : relayé à la barre de statut par le prochain démarrage (BootProgress). */
-let progression: ((p: BootProgress) => void) | undefined;
 
 function ready(): LaravelRustProject {
 	if (!project) throw new Error(m.boot.notStarted);
@@ -38,9 +36,8 @@ const chargeur: Chargeur = {
 };
 
 const api: Runtime = {
-	async boot(env: EnvironmentSpec, onProgress?: (p: BootProgress) => void) {
+	async boot(env: EnvironmentSpec, onProgress?: (p: BootProgress) => void, onCompileProgress?: (p: CompileProgress) => void) {
 		m = catalogue(env.options?.locale);
-		progression = onProgress;
 		// Le même runtime sert Laravel Rust et Rust sans framework (rust-1) : seul le projet Cargo du serveur change.
 		const genre = genreDe(env.framework?.id);
 		const nom = genre === 'rust' ? 'Rust' : 'Laravel Rust';
@@ -57,7 +54,9 @@ const api: Runtime = {
 			basePath: env.previewBasePath,
 			locale: env.options?.locale,
 			genre,
-			onStatus: (label) => progression?.({ step: 'boot', ratio: null, label }),
+			// Le playground ne recompile que sur demande (bouton « Compiler »), et montre chaque étape.
+			compileOnDemand: true,
+			onCompile: onCompileProgress,
 		});
 	},
 
@@ -87,6 +86,10 @@ const api: Runtime = {
 
 	async runTests(grading) {
 		return ready().runTests(grading);
+	},
+
+	async compile() {
+		return ready().compile();
 	},
 
 	// Pas de runCommand : la console `laravel` n'est pas compilée dans le composant du navigateur.

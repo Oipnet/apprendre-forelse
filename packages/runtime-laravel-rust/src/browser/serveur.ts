@@ -1,20 +1,21 @@
 /**
  * Le compilateur du navigateur : le serveur du site (POST /api/compilation, voir
  * platform/src/Compilation). Le code est compilé dans un conteneur à part ; la réponse arrive tout de suite si
- * ce code a déjà été compilé, sinon par Mercure (le hub de FrankenPHP) quand le compilateur a fini. Si Mercure ne
- * répond pas, on interroge l'adresse de suivi toutes les deux secondes.
+ * ce code a déjà été compilé, sinon par Mercure (le hub de FrankenPHP) quand le compilateur a fini. En attendant,
+ * l'étape et la sortie du compilateur arrivent par le même chemin. Si Mercure ne répond pas (ou n'est pas configuré),
+ * on interroge l'adresse de suivi chaque seconde.
  */
-import type { Compilateur, Compilation, EchecDeCompilation, Genre, Quoi } from '../project.ts';
+import type { Compilateur, Compilation, EchecDeCompilation, Genre, Quoi, Suivi } from '../project.ts';
 import type { Messages } from '../i18n/index.ts';
 
 /** Ce que répond le serveur, à la demande comme dans l'événement Mercure. */
 type Etat =
 	| { etat: 'pret'; app?: string; tests?: Record<string, string> }
 	| { etat: 'erreur'; erreurs: string }
-	| { etat: 'en-cours'; suivi: string; hub?: string; sujet?: string; position?: number };
+	| { etat: 'en-cours'; suivi: string; hub?: string; sujet?: string; position?: number; etape?: Suivi['etape']; journal?: string };
 
 const DELAI_MAX_MS = 180_000;
-const SUIVI_MS = 2_000;
+const SUIVI_MS = 1_000;
 
 export class CompilateurServeur implements Compilateur {
 	private readonly url: string;
@@ -27,8 +28,7 @@ export class CompilateurServeur implements Compilateur {
 		this.genre = genre;
 	}
 
-	async compiler(fichiers: Record<string, string>, quoi: Quoi, onStatus?: (texte: string) => void): Promise<Compilation | EchecDeCompilation> {
-		onStatus?.(this.m.compilation.running);
+	async compiler(fichiers: Record<string, string>, quoi: Quoi, onSuivi?: (suivi: Suivi) => void): Promise<Compilation | EchecDeCompilation> {
 		const reponse = await this.joindre(this.url, {
 			method: 'POST',
 			headers: { accept: 'application/json', 'content-type': 'application/json' },
@@ -36,7 +36,10 @@ export class CompilateurServeur implements Compilateur {
 			credentials: 'same-origin',
 		});
 		const etat = await this.lire(reponse);
-		return this.resultat(etat.etat === 'en-cours' ? await this.attendre(etat) : etat);
+		if (etat.etat !== 'en-cours') return this.resultat(etat);
+		const suivre = (en: Extract<Etat, { etat: 'en-cours' }>) => onSuivi?.({ position: en.position, etape: en.etape, journal: en.journal });
+		suivre(etat);
+		return this.resultat(await this.attendre(etat, suivre));
 	}
 
 	/**
@@ -62,7 +65,7 @@ export class CompilateurServeur implements Compilateur {
 	}
 
 	/** Le premier qui parle : l'événement Mercure, ou l'adresse de suivi interrogée régulièrement. */
-	private attendre(enCours: Extract<Etat, { etat: 'en-cours' }>): Promise<Etat> {
+	private attendre(enCours: Extract<Etat, { etat: 'en-cours' }>, onEnCours: (etat: Extract<Etat, { etat: 'en-cours' }>) => void): Promise<Etat> {
 		return new Promise((resolve, reject) => {
 			let fini = false;
 			let source: EventSource | null = null;
@@ -85,6 +88,7 @@ export class CompilateurServeur implements Compilateur {
 					try {
 						const etat = JSON.parse(evenement.data) as Etat;
 						if (etat.etat !== 'en-cours') finir(etat);
+						else if (!fini) onEnCours(etat);
 					} catch {
 						// un message illisible : le suivi prendra le relais
 					}
@@ -95,6 +99,7 @@ export class CompilateurServeur implements Compilateur {
 				try {
 					const etat = await this.lire(await this.joindre(enCours.suivi, { headers: { accept: 'application/json' }, credentials: 'same-origin' }));
 					if (etat.etat !== 'en-cours') return finir(etat);
+					if (!fini) onEnCours(etat);
 				} catch (error) {
 					return finir(error instanceof Error ? error : new Error(String(error)));
 				}

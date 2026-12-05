@@ -7,8 +7,6 @@ export const fr = {
 		archiveMissing: (status: number) => `Archive du projet introuvable (HTTP ${status}).`,
 	},
 	compilation: {
-		running: 'Compilation du code Rust…',
-		loading: 'Chargement de l\'application compilée',
 		failedTitle: 'Le code ne compile pas',
 		failedIntro: 'Le compilateur Rust a refusé le projet. Ses messages :',
 		unavailable: (detail: string) => `La compilation n'a pas pu se faire : ${detail}`,

@@ -1,4 +1,4 @@
-import type { BootProgress, CommandResult, DatabaseSnapshot, EnvironmentSpec, Grading, HttpRequest, Runtime, RuntimeRestart } from './runtime.ts';
+import type { BootProgress, CommandResult, CompileProgress, CompileResult, DatabaseSnapshot, EnvironmentSpec, Grading, HttpRequest, Runtime, RuntimeRestart } from './runtime.ts';
 import { m } from './i18n/index.ts';
 import { PING, type WorkerArgs, type WorkerCall, type WorkerMessage, type WorkerMethod, type WorkerResult } from './protocol.ts';
 
@@ -38,6 +38,8 @@ export interface WorkerRuntimeOptions {
 	commands?: boolean;
 	/** Le worker sait-il lire les bases du projet (inspectDatabase) ? Par défaut, non. */
 	database?: boolean;
+	/** Le runtime compile-t-il sur demande (compile, onCompileProgress) ? Par défaut, non. */
+	compile?: boolean;
 	/** Le worker accepte-t-il des secrets (setSecrets : la clé d'API de l'apprenant) ? Par défaut, non. */
 	secrets?: boolean;
 }
@@ -79,6 +81,7 @@ export class WorkerRuntime implements Runtime {
 	/** Le redémarrage en cours : les nouveaux appels l'attendent. */
 	private restarting: Promise<void> | null = null;
 	private readonly restartListeners = new Set<(event: RuntimeRestart) => void>();
+	private readonly compileListeners = new Set<(progress: CompileProgress) => void>();
 	/** Dernier signe de vie du worker (ou début de l'attente, si rien n'était en cours). */
 	private lastSign = 0;
 	private heartbeat?: ReturnType<typeof setInterval>;
@@ -93,6 +96,10 @@ export class WorkerRuntime implements Runtime {
 		if (options.commands === false) this.runCommand = undefined;
 		if (!options.database) this.inspectDatabase = undefined;
 		if (!options.secrets) this.setSecrets = undefined;
+		if (!options.compile) {
+			this.compile = undefined;
+			this.onCompileProgress = undefined;
+		}
 		this.worker = this.start();
 	}
 
@@ -107,6 +114,10 @@ export class WorkerRuntime implements Runtime {
 			if (message.type === 'pong') return;
 			if (message.type === 'progress') {
 				this.onProgress?.(message.progress);
+				return;
+			}
+			if (message.type === 'compile') {
+				for (const listener of this.compileListeners) listener(message.progress);
 				return;
 			}
 			const call = this.pending.get(message.id);
@@ -281,6 +292,12 @@ export class WorkerRuntime implements Runtime {
 		for (const [path, content] of Object.entries(result.fichiers ?? {})) this.remember(path, content);
 		for (const path of result.supprimes ?? []) this.remember(path, null);
 		return result;
+	};
+
+	compile?: () => Promise<CompileResult> = () => this.call('compile');
+
+	onCompileProgress?: (listener: (progress: CompileProgress) => void) => void = (listener) => {
+		this.compileListeners.add(listener);
 	};
 
 	inspectDatabase?: () => Promise<DatabaseSnapshot[]> = () => this.call('inspectDatabase');
