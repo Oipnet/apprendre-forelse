@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CompilateurLocal, chargeurLocal, rustPret, shimNavigateur } from '../src/local.ts';
+import type { CompileProgress } from '@forelse/runtime-contract';
 import { LaravelRustProject } from '../src/project.ts';
 
 const environment = fileURLToPath(new URL('../../../environments/rust-1', import.meta.url));
@@ -41,6 +42,24 @@ describe.skipIf(!rustPret('rust'))('Rust sans framework compilé en wasm', () =>
 		expect(sortie).toMatch(/code [13]\./);
 		p.writeFile('src/main.rs', 'fn main() {\n    let v: Vec<u8> = Vec::new();\n    println!("{}", v[1]);\n}\n');
 		expect(text((await p.request({ method: 'GET', url: '/preview/abc/', headers: {} })).body)).toContain('index out of bounds');
+	});
+
+	it('à la demande, l\'aperçu garde la dernière compilation jusqu\'à compile(), qui signale ses étapes', async () => {
+		const etapes: CompileProgress[] = [];
+		const p = new LaravelRustProject(compilateur, chargeurLocal, await shimNavigateur(), projectFiles(), { basePath: '/preview/abc', genre: 'rust', compileOnDemand: true, onCompile: (e) => etapes.push(e) });
+		const apercu = async () => text((await p.request({ method: 'GET', url: '/preview/abc/', headers: {} })).body);
+		expect(await apercu()).toContain('Bonjour, le monde !');
+		p.writeFile('src/main.rs', 'fn main() {\n    println!("modifié");\n}\n');
+		expect(await apercu()).toContain('Bonjour, le monde !');
+		etapes.length = 0;
+		expect((await p.compile()).ok).toBe(true);
+		expect(await apercu()).toContain('modifié');
+		expect(etapes.map((e) => e.phase)).toEqual(['queued', 'done']);
+		p.writeFile('src/main.rs', 'fn main() {\n    inconnu();\n}\n');
+		const echec = await p.compile();
+		expect(echec.ok).toBe(false);
+		expect(etapes.at(-1)).toMatchObject({ target: 'app', phase: 'failed' });
+		expect(etapes.at(-1)!.errors).toContain('src/main.rs');
 	});
 
 	it('montre l\'erreur du compilateur, avec le fichier et la ligne', async () => {

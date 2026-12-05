@@ -63,6 +63,29 @@ export const fr = {
 		ready: (seconds: number) => `Prêt en ${seconds.toFixed(1)} s`,
 	},
 
+	compilation: {
+		button: 'Compiler',
+		buttonTitle: 'Compiler le code et recharger l\'aperçu',
+		title: 'Compilation de votre code',
+		titleTests: 'Compilation des tests',
+		failed: 'Le code ne compile pas',
+		steps: {
+			queued: 'En attente du compilateur',
+			compiling: 'Compilation (cargo)',
+			converting: 'Préparation pour le navigateur (jco)',
+			loading: 'Téléchargement et démarrage',
+		},
+		queuePosition: (position: number) => `En attente du compilateur (${position - 1} compilation${position > 2 ? 's' : ''} avant la vôtre)`,
+		elapsed: (seconds: number) => `${seconds.toFixed(1)} s`,
+		log: 'Sortie du compilateur',
+		hide: 'Masquer',
+		close: 'Fermer',
+		running: 'Compilation…',
+		done: (seconds: number) => `Compilé en ${seconds.toFixed(1)} s`,
+		error: 'Le code ne compile pas',
+		stale: 'Code modifié : compilez pour voir le résultat dans l\'aperçu',
+	},
+
 	layout: {
 		doneChipTitle: 'Exercice réussi',
 		doneChip: 'Réussi',

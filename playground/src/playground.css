@@ -1239,6 +1239,104 @@ dialog.feedback {
 dialog.feedback::backdrop {
 	background: rgba(0, 0, 0, 0.55);
 }
+/* Popin de compilation (runtimes compilés : Laravel Rust, Rust), même boîte : étapes, chrono, sortie du compilateur. */
+dialog.compilation {
+	width: min(640px, calc(100vw - 2rem));
+}
+dialog.compilation h2 {
+	margin: 0 0 0.8rem;
+	font-size: 1.1rem;
+}
+dialog.compilation.failed h2 {
+	color: var(--ko);
+}
+.compilation-steps {
+	list-style: none;
+	margin: 0 0 0.6rem;
+	padding: 0;
+	display: grid;
+	gap: 0.35rem;
+	font-size: 14px;
+}
+.compilation-steps li {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	color: var(--muted);
+}
+.compilation-steps li[data-state='current'] {
+	color: var(--text);
+	font-weight: 600;
+}
+.compilation-steps .dot {
+	flex: none;
+	width: 0.8rem;
+	height: 0.8rem;
+	border: 2px solid var(--muted);
+	border-radius: 50%;
+}
+.compilation-steps li[data-state='done'] .dot {
+	background: var(--ok);
+	border-color: var(--ok);
+}
+.compilation-steps li[data-state='current'] .dot {
+	border-color: var(--border);
+	border-top-color: var(--accent);
+	animation: tourne 0.8s linear infinite;
+}
+.compilation-steps li[data-state='failed'] {
+	color: var(--ko);
+	font-weight: 600;
+}
+.compilation-steps li[data-state='failed'] .dot {
+	background: var(--ko);
+	border-color: var(--ko);
+}
+dialog.compilation .confirm-actions {
+	margin: 0.9rem 0 0;
+	text-align: right;
+}
+.compilation-time {
+	margin: 0 0 0.6rem;
+	color: var(--muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+.compilation-log summary {
+	cursor: pointer;
+	color: var(--muted);
+	font-size: 13px;
+}
+.compilation-log pre,
+.compilation-errors {
+	margin: 0.4rem 0 0;
+	max-height: 16rem;
+	overflow: auto;
+	padding: 0.6rem 0.7rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: #0f1014;
+	color: #e7e5e4;
+	font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, Menlo, monospace);
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.compilation-errors {
+	max-height: 50vh;
+}
+/* Le code a changé depuis la dernière compilation : un point sur le bouton « Compiler ». */
+#compile[data-stale]::after {
+	content: '';
+	display: inline-block;
+	width: 0.45rem;
+	height: 0.45rem;
+	margin-left: 0.35rem;
+	border-radius: 50%;
+	background: var(--accent);
+	vertical-align: middle;
+}
 /* Aide « Raccourcis clavier » : même boîte que « Un avis ? ». */
 dialog.shortcuts h2 {
 	margin: 0 0 0.8rem;
@@ -1860,7 +1958,8 @@ dialog.confirm p {
 	}
 	#boot-bar.indeterminate,
 	.success:not([hidden]),
-	.preview-running .spinner {
+	.preview-running .spinner,
+	.compilation-steps li[data-state='current'] .dot {
 		animation: none;
 	}
 }

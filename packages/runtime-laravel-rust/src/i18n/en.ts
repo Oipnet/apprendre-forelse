@@ -9,8 +9,6 @@ export const en: Messages = {
 		archiveMissing: (status: number) => `Project archive not found (HTTP ${status}).`,
 	},
 	compilation: {
-		running: 'Compiling the Rust code…',
-		loading: 'Loading the compiled application',
 		failedTitle: 'The code does not compile',
 		failedIntro: 'The Rust compiler rejected the project. Its messages:',
 		unavailable: (detail: string) => `The code could not be compiled: ${detail}`,

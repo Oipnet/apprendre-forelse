@@ -1,13 +1,14 @@
 import { PING, type OptionalWorkerMethod, type WorkerArgs, type WorkerCall, type WorkerMessage, type WorkerMethod, type WorkerResult } from './protocol.ts';
-import type { BootProgress, EnvironmentSpec } from './runtime.ts';
+import type { BootProgress, CompileProgress, EnvironmentSpec } from './runtime.ts';
 
 type WorkerFunction<M extends WorkerMethod> = M extends 'boot'
-	? (env: EnvironmentSpec, onProgress: (progress: BootProgress) => void) => Promise<void>
+	? (env: EnvironmentSpec, onProgress: (progress: BootProgress) => void, onCompileProgress: (progress: CompileProgress) => void) => Promise<void>
 	: (...args: WorkerArgs[M]) => Promise<WorkerResult[M]>;
 
 /**
  * Ce que le worker expose : chaque méthode du Runtime, avec ses arguments tels qu'ils voyagent ; les
- * facultatives peuvent manquer. `boot` reçoit en plus de quoi signaler sa progression à la page.
+ * facultatives peuvent manquer. `boot` reçoit en plus de quoi signaler à la page sa progression, et celle des
+ * compilations qui suivront (runtimes compilés).
  */
 export type WorkerApi = { [M in Exclude<WorkerMethod, OptionalWorkerMethod>]: WorkerFunction<M> } & { [M in OptionalWorkerMethod]?: WorkerFunction<M> };
 
@@ -27,6 +28,7 @@ const METHODS: Record<WorkerMethod, true> = {
 	deleteFile: true,
 	request: true,
 	runTests: true,
+	compile: true,
 	runCommand: true,
 	inspectDatabase: true,
 	setSecrets: true,
@@ -53,6 +55,8 @@ export interface ServeOptions {
 export function serveRuntime(api: WorkerApi, options: ServeOptions = {}, endpoint: WorkerEndpoint = self as unknown as WorkerEndpoint): void {
 	let queue = Promise.resolve();
 	const progress = (p: BootProgress) => endpoint.postMessage({ type: 'progress', progress: p }, []);
+	// Hors de la file : la progression d'une compilation arrive pendant l'appel qui la fait.
+	const compileProgress = (p: CompileProgress) => endpoint.postMessage({ type: 'compile', progress: p }, []);
 	endpoint.addEventListener('message', (event: MessageEvent<WorkerCall | typeof PING>) => {
 		const data = event.data;
 		if (data === PING) return endpoint.postMessage({ type: 'pong' }, []);
@@ -77,7 +81,7 @@ export function serveRuntime(api: WorkerApi, options: ServeOptions = {}, endpoin
 			return Promise.reject(new Error(`Méthode inconnue du runtime : ${String(call.method)}.`));
 		}
 		// Appelée sur l'api : un runtime peut être une instance de classe, dont les méthodes lisent `this`.
-		return call.method === 'boot' ? method.call(api, ...call.args, progress) : method.apply(api, call.args);
+		return call.method === 'boot' ? method.call(api, ...call.args, progress, compileProgress) : method.apply(api, call.args);
 	}
 }
 

@@ -8,6 +8,19 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Ajouté
+
+- **Laravel Rust, Rust** : un bouton « Compiler ». Modifier le code ne recompile plus l'aperçu à chaque frappe :
+  l'aperçu garde la dernière compilation, et le bouton porte un point tant que le code a changé. Dans le bac à
+  sable, « Exécuter » compile.
+- **Laravel Rust, Rust** : une popin pendant la compilation (bouton « Compiler » ou tests). Elle affiche :
+  - les étapes (file d'attente, cargo, jco, chargement) et le temps écoulé ;
+  - la sortie du compilateur en direct, par Mercure, ou par l'adresse de suivi interrogée chaque seconde sans
+    Mercure ;
+  - les erreurs complètes de rustc quand l'aperçu ne compile pas.
+- **Contrat des runtimes** : `compile()` et `onCompileProgress()`, facultatifs (option `compile` de
+  `WorkerRuntime`).
+
 ### Modifié
 
 - **Laravel Rust** : les tests compilent plus vite (environ 14 s → 9 s sur un cœur après une modification).

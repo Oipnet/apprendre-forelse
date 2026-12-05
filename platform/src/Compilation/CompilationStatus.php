@@ -42,7 +42,12 @@ final readonly class CompilationStatus
         return null === $position ? null : $this->enCours($empreinte, $position);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Une compilation en attente (position ≥ 1) ou prise par un compilateur (0) : alors, son étape et le journal du
+     * compilateur, que la popin du playground affiche en direct.
+     *
+     * @return array<string, mixed>
+     */
     public function enCours(string $empreinte, int $position): array
     {
         return [
@@ -50,6 +55,7 @@ final readonly class CompilationStatus
             'suivi' => $this->urls->generate('api_compilation_suivi', ['empreinte' => $empreinte]),
             'position' => $position,
             ...($this->mercure->hubOuvert() ? ['hub' => self::HUB, 'sujet' => self::sujet($empreinte)] : []),
+            ...(0 === $position ? $this->store->progres($empreinte) ?? [] : []),
         ];
     }
 

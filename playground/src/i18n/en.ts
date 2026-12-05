@@ -60,6 +60,29 @@ export const en: Messages = {
 		ready: (seconds: number) => `Ready in ${seconds.toFixed(1)} s`,
 	},
 
+	compilation: {
+		button: 'Compile',
+		buttonTitle: 'Compile the code and reload the preview',
+		title: 'Compiling your code',
+		titleTests: 'Compiling the tests',
+		failed: 'The code does not compile',
+		steps: {
+			queued: 'Waiting for the compiler',
+			compiling: 'Compiling (cargo)',
+			converting: 'Preparing for the browser (jco)',
+			loading: 'Downloading and starting',
+		},
+		queuePosition: (position: number) => `Waiting for the compiler (${position - 1} compilation${position > 2 ? 's' : ''} ahead of yours)`,
+		elapsed: (seconds: number) => `${seconds.toFixed(1)} s`,
+		log: 'Compiler output',
+		hide: 'Hide',
+		close: 'Close',
+		running: 'Compiling…',
+		done: (seconds: number) => `Compiled in ${seconds.toFixed(1)} s`,
+		error: 'The code does not compile',
+		stale: 'Code changed: compile to see it in the preview',
+	},
+
 	layout: {
 		doneChipTitle: 'Exercise completed',
 		doneChip: 'Completed',

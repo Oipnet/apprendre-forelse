@@ -36,6 +36,7 @@ import { Guide } from './guide';
 import { TestResultsView } from './TestResultsView';
 import { ApiKeyPanel, redactSecrets } from './api-key';
 import { bindRunButton } from './run';
+import { CompilationDialog } from './compilation';
 import { ScratchOfferBanner } from './scratch-offer';
 import { statusBar } from './status';
 import type { ExercisePayload, PlaygroundConfig } from './types';
@@ -322,6 +323,25 @@ export async function mountPlayground(root: HTMLElement, config: PlaygroundConfi
 	 * page est affichée, ou au bout de RELOAD_TIMEOUT_MS (page qui ne se charge pas) : « Exécuter » l'attend.
 	 */
 	let apercuPret = false;
+	// --- Runtimes compilés (Laravel Rust, Rust) : on ne recompile que sur demande, popin pendant la compilation ---
+	const compileButton = moteur.compile ? $<HTMLButtonElement>('#compile') : null;
+	if (moteur.onCompileProgress) {
+		const popin = new CompilationDialog(root);
+		moteur.onCompileProgress((progress) => popin.update(progress));
+	}
+	/** Compile le code tel qu'il est dans l'éditeur, puis recharge l'aperçu (sur l'erreur, si ça ne compile pas). */
+	const compileEtRecharge = async (): Promise<void> => {
+		await session.flush().catch(() => false);
+		delete compileButton!.dataset.stale;
+		status(m.compilation.running, 'busy');
+		try {
+			const resultat = await runtime.compile!();
+			status(resultat.ok ? m.compilation.done(resultat.durationMs / 1000) : m.compilation.error, resultat.ok ? 'ok' : 'ko');
+		} catch (error) {
+			status(error instanceof Error ? error.message.split('\n')[0] : String(error), 'ko');
+		}
+		await reload();
+	};
 	const reload = (): Promise<void> => {
 		if (!apercuPret) return Promise.resolve();
 		return new Promise<void>((resolve) => {
@@ -398,7 +418,11 @@ export async function mountPlayground(root: HTMLElement, config: PlaygroundConfi
 		// Exercice à étapes : on reprend à l'étape enregistrée (voir StepsController).
 		...(exercise.steps?.length ? { step: saved?.step ?? 0 } : {}),
 	}, {
-		onWritten: reload,
+		// Un runtime compilé garde la dernière compilation : le bouton « Compiler » signale que le code a changé.
+		onWritten: () => {
+			if (compileButton) compileButton.dataset.stale = '';
+			return reload();
+		},
 		// L'enregistrement automatique échoue (session expirée, accès terminé) : l'apprenant doit le savoir avant de fermer.
 		onDraftError: (error) => status(m.playground.draftNotSaved(error.message), 'ko'),
 	});
@@ -512,7 +536,23 @@ export async function mountPlayground(root: HTMLElement, config: PlaygroundConfi
 		files.onRestore = (etape) => void steps.goTo(etape ?? 0);
 	}
 	const runButton = $<HTMLButtonElement>('#run');
-	bindRunButton(runButton, { exercise, scratch, runtime, session, results, success, folding, status, reload, running, showWorkpane, metrics, mesure, steps, onScratchRun: () => offre?.ran(), onTestsDone: (passed, total) => guide?.testsDone(passed, total) });
+	// Bac à sable d'un runtime compilé : « Exécuter » compile, il n'y a pas de bouton à part.
+	const scratchCompile = scratch && compileButton !== null;
+	if (compileButton && !scratchCompile) {
+		compileButton.hidden = false;
+		compileButton.addEventListener('click', async () => {
+			if (compileButton.disabled) return;
+			compileButton.disabled = true;
+			compileButton.setAttribute('aria-busy', 'true');
+			try {
+				await compileEtRecharge();
+			} finally {
+				compileButton.disabled = false;
+				compileButton.removeAttribute('aria-busy');
+			}
+		});
+	}
+	bindRunButton(runButton, { exercise, scratch, runtime, session, results, success, folding, status, reload: scratchCompile ? compileEtRecharge : reload, running, showWorkpane, metrics, mesure, steps, onScratchRun: () => offre?.ran(), onTestsDone: (passed, total) => guide?.testsDone(passed, total) });
 
 	// --- Indices et solution -------------------------------------------------------------
 	new HintsAndSolution(root, exercise, config, { session, editor, revealPane, mesure });
@@ -602,6 +642,7 @@ export async function mountPlayground(root: HTMLElement, config: PlaygroundConfi
 
 	// --- Prêt ----------------------------------------------------------------------------
 	runButton.disabled = false;
+	if (compileButton) compileButton.disabled = false;
 	const overlay = $('.overlay');
 	overlay.classList.add('hidden');
 	// Estompé, il resterait lu au clavier et par les lecteurs d'écran : il sort de l'arbre d'accessibilité.

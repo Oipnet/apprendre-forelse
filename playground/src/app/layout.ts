@@ -40,6 +40,7 @@ export function layout(exercise: ExercisePayload, config: PlaygroundConfig, plat
 			<button id="solution" class="ghost" hidden><span class="icon" aria-hidden="true">📖</span><span class="label">${m.layout.solution}</span></button>
 			<button id="reset" class="ghost" title="${noBrief ? m.scratch.newProject.buttonTitle : m.layout.resetTitle}"><span class="icon" aria-hidden="true">${noBrief ? '＋' : '⟲'}</span><span class="label">${noBrief ? m.scratch.newProject.reset : m.layout.reset}</span></button>
 			<button id="shortcuts" class="ghost" title="${m.layout.shortcuts}" aria-label="${m.layout.shortcuts}" aria-haspopup="dialog"><span aria-hidden="true">⌨</span></button>
+			<button id="compile" class="ghost" hidden disabled title="${m.compilation.buttonTitle}"><span class="icon" aria-hidden="true">⚙</span><span class="label"> ${m.compilation.button}</span></button>
 			<button id="run" class="primary" disabled aria-keyshortcuts="Control+Enter Meta+Enter">▶ ${(config.context === 'scratch' ? m.scratch.run : m.layout.run)((texte) => `<span class="label">${texte}</span>`)}</button>
 		</div>
 	</header>

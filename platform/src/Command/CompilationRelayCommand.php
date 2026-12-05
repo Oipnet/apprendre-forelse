@@ -13,13 +13,13 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Le service « relais-compilation » : le compilateur n'a ni réseau ni base, il ne peut prévenir personne. Ce relais
- * guette les compilations qui se terminent dans COMPILATIONS_DIR et publie chacune sur le hub Mercure, où le
- * navigateur l'attend (packages/runtime-laravel-rust/src/browser/serveur.ts). Il fait aussi le ménage : demandes
+ * guette les compilations qui avancent ou se terminent dans COMPILATIONS_DIR et publie chacune sur le hub Mercure, où
+ * le navigateur l'attend (packages/runtime-laravel-rust/src/browser/serveur.ts). Il fait aussi le ménage : demandes
  * abandonnées, résultats les moins récemment lus au-delà de COMPILATIONS_MAX_MO.
  */
 #[AsCommand(
     name: 'app:compilation:relais',
-    description: 'Publie sur Mercure la fin des compilations Laravel Rust, et fait le ménage des résultats.',
+    description: 'Publie sur Mercure la progression et la fin des compilations Laravel Rust, et fait le ménage des résultats.',
 )]
 final readonly class CompilationRelayCommand
 {
@@ -63,6 +63,8 @@ final readonly class CompilationRelayCommand
         // Les résultats déjà là au démarrage ont été publiés (ou attendus) par le relais précédent.
         $vus = array_fill_keys(array_keys($this->store->terminesDepuis(0)), true);
         $depuis = time() - 1;
+        // La dernière progression publiée de chaque compilation en cours (date de son fichier).
+        $publies = [];
         while (time() < $fin) {
             $maintenant = time();
             // PHP garde en cache les dates des fichiers : sans cela, une compilation terminée resterait invisible.
@@ -74,6 +76,18 @@ final readonly class CompilationRelayCommand
                 $vus[$empreinte] = true;
                 $this->mercure->publish(CompilationStatus::sujet($empreinte), $this->status->termine($empreinte, $resultat));
             }
+            if ($this->mercure->isEnabled()) {
+                foreach ($this->store->progresDepuis($depuis) as $empreinte => $date) {
+                    // Le fichier change plusieurs fois par seconde : sa date (à la seconde) ne suffit pas, son contenu dit.
+                    $etat = $this->status->enCours($empreinte, 0);
+                    $signature = md5(json_encode($etat, \JSON_THROW_ON_ERROR));
+                    if (isset($vus[$empreinte]) || ($publies[$empreinte] ?? null) === $signature) {
+                        continue;
+                    }
+                    $publies[$empreinte] = $signature;
+                    $this->mercure->publish(CompilationStatus::sujet($empreinte), $etat);
+                }
+            }
             // Une seconde de recouvrement : un résultat écrit pendant le relevé n'est pas perdu.
             $depuis = $maintenant - 1;
             if ($maintenant >= $prochainMenage) {
@@ -82,6 +96,7 @@ final readonly class CompilationRelayCommand
                     $io->writeln(sprintf('Ménage : %d résultat(s) effacé(s).', $effaces));
                 }
                 $vus = array_intersect_key($vus, $this->store->terminesDepuis(0));
+                $publies = array_intersect_key($publies, $this->store->progresDepuis(0));
                 $prochainMenage = $maintenant + 600;
             }
             usleep(250_000);
