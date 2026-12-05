@@ -88,9 +88,10 @@ function isLien(chemin: string): boolean {
 	}
 }
 
-function compiler(source: string, sortie: string, quoi: Quoi, genre: Genre): Promise<{ code: number | null; tue: boolean }> {
+/** `delai_s` : celui d'une demande d'apprenant par défaut, 0 pour aucun (le préchauffage part d'un cache vide). */
+function compiler(source: string, sortie: string, quoi: Quoi, genre: Genre, delai_s = DELAI_S): Promise<{ code: number | null; tue: boolean }> {
 	return new Promise((resolve) => {
-		const enfant = execFile(SCRIPT, [source, sortie, quoi, genre], { maxBuffer: 1 << 26, timeout: DELAI_S * 1000, killSignal: 'SIGKILL' }, (error) => {
+		const enfant = execFile(SCRIPT, [source, sortie, quoi, genre], { maxBuffer: 1 << 26, timeout: delai_s * 1000, killSignal: 'SIGKILL' }, (error) => {
 			resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, tue: enfant.killed || error?.signal === 'SIGKILL' });
 		});
 	});
@@ -196,7 +197,10 @@ async function prechauffer(projet: string, genre: Genre): Promise<void> {
 	const sortie = join(DOSSIER, 'prechauffage');
 	rmSync(sortie, { recursive: true, force: true });
 	for (const quoi of ['app', 'tests'] as const) {
-		const { code } = await compiler(projet, sortie, quoi, genre);
+		// Tout le framework se compile ici : plus long que le délai d'une demande (≈ 170 s pour app et tests en CI).
+		const debut = Date.now();
+		const { code } = await compiler(projet, sortie, quoi, genre, 0);
+		journal(`préchauffage ${genre} ${quoi} : ${Math.round((Date.now() - debut) / 1000)} s`);
 		if (code !== 0) throw new Error(`Préchauffage (${quoi}) : code ${code}${existsSync(join(sortie, 'erreurs.txt')) ? `\n${readFileSync(join(sortie, 'erreurs.txt'), 'utf8')}` : ''}`);
 	}
 	rmSync(sortie, { recursive: true, force: true });

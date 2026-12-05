@@ -16,6 +16,12 @@ import { gradeOwnTests, type Grading, type HttpRequest, type HttpResponse, type 
 import { hote, type Shim } from './hote.ts';
 import { catalogue, type Messages } from './i18n/index.ts';
 
+/**
+ * Le binaire qui regroupe tous les fichiers de tests/ (voir regrouper_tests dans rust/compiler.sh) : chaque fichier y
+ * est un module, et ses tests s'appellent « fichier::test ».
+ */
+export const TESTS_REGROUPES = '_ensemble';
+
 /** Les fichiers que le compilateur reçoit : le code Rust du projet (src/, database/, tests/). */
 export const SOURCES = /^(src|database|tests)\/[A-Za-z0-9_./-]+\.rs$/;
 
@@ -242,21 +248,24 @@ export class LaravelRustProject {
 		}
 		const cases: TestCaseResult[] = [];
 		const sorties: string[] = [];
-		for (const [nom, url] of Object.entries(compilation.tests ?? {})) {
+		for (const [binaire, url] of Object.entries(compilation.tests ?? {})) {
 			// Rust arrête le programme au premier panic sur wasm (panic=abort) : libtest ne peut pas rattraper un test
 			// en échec et passer au suivant. On liste donc les tests, puis chacun tourne dans sa propre instance.
 			const liste: string[] = [];
-			await this.executer(url, [nom, '--list', '--format=terse'], liste);
+			await this.executer(url, [binaire, '--list', '--format=terse'], liste);
 			const noms = liste.flatMap((l) => (/^(.+): test$/.exec(l)?.[1] ? [/^(.+): test$/.exec(l)![1]] : []));
+			const regroupes = binaire === TESTS_REGROUPES;
 			for (const test of noms) {
+				// Les tests regroupés s'appellent « fichier::test » : on les rend à leur fichier de tests/.
+				const [nom, affiche] = regroupes && test.includes('::') ? [test.slice(0, test.indexOf('::')), test.slice(test.indexOf('::') + 2)] : [binaire, test];
 				const lignes: string[] = [];
-				const termine = await this.executer(url, [nom, test, '--exact', '--nocapture', '--test-threads=1', '-Z', 'unstable-options', '--format=json', '--report-time'], lignes);
-				const lus = lireTests(lignes, `tests/${nom}.rs`, this.m);
-				if (!lus.cases.some((c) => c.name === test)) {
+				await this.executer(url, [binaire, test, '--exact', '--nocapture', '--test-threads=1', '-Z', 'unstable-options', '--format=json', '--report-time'], lignes);
+				const lus = lireTests(lignes, `tests/${nom}.rs`, this.m, (n) => (n === test ? affiche : n));
+				if (!lus.cases.some((c) => c.name === affiche)) {
 					// Arrêté par un panic avant d'écrire son verdict : ce qu'il a écrit (le panic) est le message.
-					const message = lignes.filter((l) => !l.startsWith('{')).join('\n').trim() || (termine ? this.m.tests.notFinished : this.m.tests.notFinished);
-					lus.cases.push({ className: `tests/${nom}`, name: test, file: `tests/${nom}.rs`, status: 'failed', message, summary: resumer(message), timeMs: 0 });
-					lus.sortie = `✘ ${test}\n${indenter(message)}`;
+					const message = lignes.filter((l) => !l.startsWith('{')).join('\n').trim() || this.m.tests.notFinished;
+					lus.cases.push({ className: `tests/${nom}`, name: affiche, file: `tests/${nom}.rs`, status: 'failed', message, summary: resumer(message), timeMs: 0 });
+					lus.sortie = `✘ ${affiche}\n${indenter(message)}`;
 				}
 				cases.push(...lus.cases);
 				sorties.push(lus.sortie);
@@ -308,9 +317,10 @@ export class LaravelRustProject {
 /**
  * Les cas d'un programme de test, d'après la sortie JSON de libtest (`--format=json`) : une ligne par
  * événement, `{"type":"test","event":"failed","name":…,"stdout":…}`. Le message d'un échec est la sortie du test,
- * où Rust écrit le panic (« thread '…' panicked at tests/x.rs:12:5: » puis le message de l'assertion).
+ * où Rust écrit le panic (« thread '…' panicked at tests/x.rs:12:5: » puis le message de l'assertion). `renommer` donne
+ * le nom affiché d'un test (sans le module de son fichier quand les tests sont regroupés).
  */
-export function lireTests(lignes: string[], fichier: string, m: Messages = catalogue('fr')): { cases: TestCaseResult[]; sortie: string } {
+export function lireTests(lignes: string[], fichier: string, m: Messages = catalogue('fr'), renommer = (nom: string) => nom): { cases: TestCaseResult[]; sortie: string } {
 	const cases: TestCaseResult[] = [];
 	const sortie: string[] = [];
 	for (const ligne of lignes) {
@@ -328,10 +338,11 @@ export function lireTests(lignes: string[], fichier: string, m: Messages = catal
 		if (evenement.type !== 'test' || !evenement.name || evenement.event === 'started') continue;
 		const status = evenement.event === 'ok' ? 'passed' : evenement.event === 'ignored' ? 'skipped' : evenement.event === 'timeout' ? 'error' : 'failed';
 		const message = status === 'passed' ? undefined : (evenement.stdout?.trim() || m.tests.notFinished);
-		sortie.push(`${status === 'passed' ? '✔' : status === 'skipped' ? '○' : '✘'} ${evenement.name}${message && status !== 'skipped' ? `\n${indenter(message)}` : ''}`);
+		const nom = renommer(evenement.name);
+		sortie.push(`${status === 'passed' ? '✔' : status === 'skipped' ? '○' : '✘'} ${nom}${message && status !== 'skipped' ? `\n${indenter(message)}` : ''}`);
 		cases.push({
 			className: fichier.replace(/\.rs$/, ''),
-			name: evenement.name,
+			name: nom,
 			file: fichier,
 			status,
 			message,
