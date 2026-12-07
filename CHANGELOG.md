@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.43.0 — 2026-12-07
+
 ### Ajouté
 
 - **Laravel Rust, Rust** : un bouton « Compiler ». Modifier le code ne recompile plus l'aperçu à chaque frappe :
