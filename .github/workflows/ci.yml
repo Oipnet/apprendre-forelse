@@ -384,8 +384,11 @@ jobs:
       image: ${{ steps.reference.outputs.image }}
     env:
       # Publiée sur une poussée de main (:edge) ou d'une étiquette de version (:X.Y.Z, :X.Y, :latest) ;
-      # sur une pull request, l'image est seulement construite.
-      PUBLIER: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+      # sur une pull request, l'image est seulement construite. Un lancement manuel sur main publie aussi : sans
+      # image, « Déployer la préproduction » n'aurait rien à déployer (02/12/2026 : fusion faite par une
+      # application, qui ne déclenche pas de poussée, puis « Run workflow » sur main en échec, IMAGE vide).
+      PUBLIER: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+        || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
