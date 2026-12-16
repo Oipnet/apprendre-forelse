@@ -8,6 +8,11 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Sécurité
+
+- **Dépendances** : EasyAdmin 5.10.4 → 5.11.2 et league/commonmark 2.10.7 → 2.10.13, pour les avis de sécurité
+  publiés du 24/11 au 15/12 (`composer audit` faisait échouer la CI).
+
 ### Corrigé
 
 - **Inscription, mot de passe** : la règle du mot de passe se voit avant l'envoi. Une aide sous le champ
