@@ -282,3 +282,21 @@ la box depuis le téléphone, en mode « tout le trafic ») ; tout autre visiteu
 
 À vérifier : `curl -I https://stats.forelse.fr` depuis le serveur répond 403 ; depuis le téléphone, VPN actif, la page
 de connexion d'Umami s'affiche. Le tunnel SSH reste possible en secours.
+
+**Un relais sur un autre serveur** (un autre site mesuré par ce même Umami, qui charge le traceur et envoie ses
+événements depuis son serveur) : ouvrir à son IP le traceur et sa collecte, et seulement eux. Dans
+`/srv/forelse/.env` :
+
+```dotenv
+ANALYTICS_TRACKER_IPS=<IPv4 du relais>/32
+```
+
+puis `docker compose up -d app`. Cette adresse obtient `/script.js` et `/api/send` ; le tableau de bord lui répond
+toujours 403. À vérifier depuis le relais :
+
+```sh
+curl -sI https://stats.forelse.fr/script.js          # 200
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://stats.forelse.fr/api/send \
+  -H 'Content-Type: application/json' -H 'User-Agent: Mozilla/5.0' -d '{}'   # 400 : Umami répond (charge vide), pas de 403
+curl -sI https://stats.forelse.fr/                   # 403
+```
