@@ -8,6 +8,16 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Corrigé
+
+- **Inscription, mot de passe** : la règle du mot de passe se voit avant l'envoi. Une aide sous le champ
+  (inscription, compte, réinitialisation), et la bulle du navigateur tant que le mot de passe est trop faible, avec
+  la même estimation que le serveur. Un mot de passe court et varié (« Xk9#mP2$vL7q ») était refusé sans prévenir, et
+  chaque refus vidait le champ : six envois d'affilée le 16/12.
+- **Inscription** : chaque refus est journalisé avec les règles en cause (`Inscription refusée : plainPassword:
+  mot_de_passe.trop_faible`), sans rien de ce qui a été saisi.
+- **Compte** : le champ « Nouveau mot de passe » n'affiche plus « 8 caractères minimum », qui ne suffit pas.
+
 ## 3.43.0 — 2026-12-07
 
 ### Ajouté

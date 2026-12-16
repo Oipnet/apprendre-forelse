@@ -19,7 +19,8 @@ final class ChangePasswordFormType extends AbstractType
     {
         $builder->add('plainPassword', PasswordType::class, [
             'label' => 'form.change_password.nouveau',
-            'attr' => ['autocomplete' => 'new-password', 'autofocus' => true],
+            'attr' => ['autocomplete' => 'new-password', 'autofocus' => true, 'data-mot-de-passe' => true],
+            'help' => 'form.mot_de_passe_aide',
             'constraints' => [new StrongPassword()],
         ]);
     }

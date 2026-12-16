@@ -26,7 +26,8 @@ final class PasswordFormType extends AbstractType
             ])
             ->add('plainPassword', PasswordType::class, [
                 'label' => 'form.password.nouveau',
-                'attr' => ['autocomplete' => 'new-password'],
+                'attr' => ['autocomplete' => 'new-password', 'data-mot-de-passe' => true],
+                'help' => 'form.mot_de_passe_aide',
                 'constraints' => [new StrongPassword()],
             ]);
     }

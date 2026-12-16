@@ -1,6 +1,7 @@
 import { m } from '../i18n';
 import { mountShare } from '../app/share';
 import { mesurer } from '../mesure';
+import { mountPasswordCheck } from '../app/mot-de-passe';
 
 /**
  * Progression jouée en invité (localStorage) : une fois connecté, on la remonte au compte,
@@ -53,6 +54,9 @@ for (const share of document.querySelectorAll<HTMLElement>('[data-share]')) {
 	// Twig encode une table vide en liste : [] veut dire « rien à mesurer ».
 	mountShare(share, links, Array.isArray(mesure) ? {} : mesure);
 }
+
+/** Nouveau mot de passe (inscription, compte, réinitialisation) : trop faible, il est signalé avant l'envoi. */
+for (const input of document.querySelectorAll<HTMLInputElement>('input[data-mot-de-passe]')) mountPasswordCheck(input);
 
 /** L'index des notions : onglets par framework, recherche et filtre par thème. */
 const concepts = document.querySelector<HTMLElement>('[data-concepts]');

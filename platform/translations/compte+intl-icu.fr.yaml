@@ -50,7 +50,6 @@ account:
             enregistrer: "Enregistrer"
         mot_de_passe:
             titre: "Mot de passe"
-            minimum: "8 caractères minimum"
             changer: "Changer le mot de passe"
             # HTML : rendu avec |raw, les paramètres échappés.
             sans: "Vous vous connectez avec {fournisseurs}. Pour pouvoir aussi vous connecter avec votre adresse, choisissez un mot de passe avec <a href=\"{lien}\">« Mot de passe oublié ? »</a> : le lien part à {email}."
@@ -222,6 +221,9 @@ purchase:
 # Les libellés des champs (translation_domain des types de formulaire) ; les messages des contraintes sont dans
 # validators.fr.yaml.
 form:
+    # Sous chaque nouveau mot de passe (inscription, compte, réinitialisation) : la règle de StrongPassword, avant
+    # l'envoi. Elle s'affiche aussi dans la bulle du navigateur tant que le mot de passe est trop faible (mot-de-passe.ts).
+    mot_de_passe_aide: "Une phrase de quatre mots ou plus, espaces compris (« quatre chats boivent du thé »), est le plus simple. Un mot de passe court est souvent refusé, même avec des symboles."
     profile:
         pseudo: "Pseudo"
         email: "Email"
