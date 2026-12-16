@@ -22,7 +22,8 @@ final class RegistrationFormType extends AbstractType
             ->add('plainPassword', PasswordType::class, [
                 'label' => 'form.registration.mot_de_passe',
                 'mapped' => false,
-                'attr' => ['autocomplete' => 'new-password'],
+                'attr' => ['autocomplete' => 'new-password', 'data-mot-de-passe' => true],
+                'help' => 'form.mot_de_passe_aide',
                 'constraints' => [new StrongPassword()],
             ]);
 

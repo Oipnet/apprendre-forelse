@@ -50,7 +50,6 @@ account:
             enregistrer: "Save"
         mot_de_passe:
             titre: "Password"
-            minimum: "At least 8 characters"
             changer: "Change password"
             # HTML: rendered with |raw, the parameters escaped.
             sans: "You log in with {fournisseurs}. To also log in with your email address, choose a password via <a href=\"{lien}\">“Forgot your password?”</a>: the link will be sent to {email}."
@@ -216,6 +215,8 @@ purchase:
             texte: "This purchase was refunded; access to the track is closed, and your progress is kept."
 
 form:
+    # Under every new password field: see compte+intl-icu.fr.yaml.
+    mot_de_passe_aide: "A phrase of four words or more, spaces included (“four cats drink tea”), is the easiest. A short password is often refused, even with symbols."
     profile:
         pseudo: "Display name"
         email: "Email"
