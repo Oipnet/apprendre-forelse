@@ -292,7 +292,9 @@ ANALYTICS_TRACKER_IPS=<IPv4 du relais>/32
 ```
 
 puis `docker compose up -d app`. Cette adresse obtient `/script.js` et `/api/send` ; le tableau de bord lui répond
-toujours 403. À vérifier depuis le relais :
+toujours 403. En IPv4 seulement tant que `stats.forelse.fr` n'a pas d'enregistrement `AAAA`. Le relais doit
+transmettre l'adresse de ses visiteurs (en-tête `X-Real-IP`, lu par Umami, ou champ `ip` de la charge) : sinon, ils
+apparaissent tous sous l'IP du relais. À vérifier depuis le relais :
 
 ```sh
 curl -sI https://stats.forelse.fr/script.js          # 200

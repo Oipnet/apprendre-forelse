@@ -12,7 +12,7 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 - **Traceur d'Umami ouvert à un relais** : `ANALYTICS_TRACKER_IPS` (plages séparées par des espaces) laisse ces
   adresses charger `/script.js` et envoyer `/api/send` sur le nom d'hôte `ANALYTICS_SERVER_NAME`, et rien d'autre :
-  le tableau de bord leur répond toujours 403. Pour un relais installé sur un autre serveur, qui mesure son propre
+  si `ANALYTICS_ALLOWED_IPS` est renseignée, le tableau de bord leur répond toujours 403. Pour un relais installé sur un autre serveur, qui mesure son propre
   site. Vide : rien n'est ouvert, comme avant.
 
 ## 3.43.0 — 2026-12-07

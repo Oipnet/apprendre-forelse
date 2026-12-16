@@ -196,8 +196,8 @@ http://:2021 {
 # défaut, aucune restriction.
 #
 # ANALYTICS_TRACKER_IPS ouvre à d'autres adresses le traceur seul (/script.js) et son point de collecte (/api/send),
-# pas le tableau de bord : pour un relais sur un autre serveur qui mesure son propre site. Ces adresses reçoivent la
-# 403 partout ailleurs. Par défaut, 0.0.0.0/32, qu'aucun visiteur ne peut avoir : rien n'est ouvert.
+# pas le tableau de bord : pour un relais sur un autre serveur qui mesure son propre site. Ailleurs, ces adresses
+# passent par ANALYTICS_ALLOWED_IPS comme les autres. Par défaut, 0.0.0.0/32, qu'aucun visiteur ne peut avoir : rien n'est ouvert.
 {$ANALYTICS_SERVER_NAME:http://127.0.0.1:9998} {
 	@traceur {
 		path /script.js /api/send

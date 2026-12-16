@@ -371,7 +371,9 @@ ANALYTICS_ALLOWED_IPS=203.0.113.7/32 2001:db8:1:2::/64
 
 Un autre de vos sites, servi par un autre serveur, peut passer par un relais qui charge le traceur et envoie
 ses événements à cette instance. Ouvrez à l'adresse de ce relais le traceur (`/script.js`) et sa collecte
-(`/api/send`), et seulement eux : le tableau de bord continue de lui répondre 403.
+(`/api/send`), et seulement eux : si `ANALYTICS_ALLOWED_IPS` est renseignée, le tableau de bord continue de lui répondre 403.
+Le relais doit transmettre l'adresse de ses visiteurs (en-tête `X-Real-IP`), sinon ils apparaissent tous sous la
+sienne.
 
 ```dotenv
 ANALYTICS_TRACKER_IPS=198.51.100.9/32
