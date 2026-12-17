@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.44.0 — 2026-12-17
+
 ### Ajouté
 
 - **Traceur d'Umami ouvert à un relais** : `ANALYTICS_TRACKER_IPS` (plages séparées par des espaces) laisse ces
