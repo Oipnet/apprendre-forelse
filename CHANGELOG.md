@@ -8,6 +8,11 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Sécurité
+
+- **PHP** : image de base FrankenPHP 1.14.1 (au lieu de 1.13.6), seule branche que FrankenPHP reconstruit, pour
+  recevoir le correctif de sécurité de PHP du 17/12/2026 (sévérité CRITICAL).
+
 ## 3.44.1 — 2026-12-17
 
 ### Sécurité
