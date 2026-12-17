@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.44.1 — 2026-12-17
+
 ### Sécurité
 
 - **Simulateur Nuxt** : Vite 8.4.4 (avis critique GHSA-p4f5-76q4-ffq7 sur Vite 8.3.0 à 8.3.6, serveur de
