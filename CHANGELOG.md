@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.44.2 — 2026-12-18
+
 ### Sécurité
 
 - **PHP 8.6.1** (correctif de sécurité du 17/12/2026, sévérité CRITICAL) : image de base FrankenPHP 1.14.2
