@@ -153,7 +153,7 @@
                             {% if user.hasPassword %}
                                 {{ form_start(passwordForm) }}
                                     {{ form_row(passwordForm.currentPassword, {attr: {placeholder: '••••••••'}}) }}
-                                    {{ form_row(passwordForm.plainPassword, {attr: {placeholder: 'account.index.mot_de_passe.minimum'|trans}}) }}
+                                    {{ form_row(passwordForm.plainPassword) }}
                                     <button class="btn" type="submit">{{ 'account.index.mot_de_passe.changer'|trans }}</button>
                                 {{ form_end(passwordForm) }}
                             {% else %}

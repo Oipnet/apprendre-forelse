@@ -8,6 +8,21 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Sécurité
+
+- **Twig 3.32.1** (CVE-2026-156285 à 156288, dont un contournement du bac à sable, sévérité haute) et
+  **league/commonmark 2.11.1** : avis publiés après la 3.44.2 (`composer audit` faisait échouer la CI).
+
+### Corrigé
+
+- **Inscription, mot de passe** : la règle du mot de passe se voit avant l'envoi. Une aide sous le champ
+  (inscription, compte, réinitialisation), et la bulle du navigateur tant que le mot de passe est trop faible, avec
+  la même estimation que le serveur. Un mot de passe court et varié (« Xk9#mP2$vL7q ») était refusé sans prévenir, et
+  chaque refus vidait le champ : six envois d'affilée le 16/12.
+- **Inscription** : chaque refus est journalisé avec les règles en cause (`Inscription refusée : plainPassword:
+  mot_de_passe.trop_faible`), sans rien de ce qui a été saisi.
+- **Compte** : le champ « Nouveau mot de passe » n'affiche plus « 8 caractères minimum », qui ne suffit pas.
+
 ## 3.44.2 — 2026-12-18
 
 ### Sécurité

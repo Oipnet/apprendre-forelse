@@ -10,6 +10,7 @@ use App\Form\RegistrationFormType;
 use App\Security\ReturnPath;
 use App\Security\SafeRedirect;
 use App\Seo\PageSeo;
+use Psr\Log\LoggerInterface;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -38,6 +39,7 @@ final class RegistrationController extends AbstractController
         private readonly TranslatorInterface $translator,
         private readonly WelcomeExercise $welcome,
         private readonly ReturnPath $returnPath,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -103,6 +105,12 @@ final class RegistrationController extends AbstractController
             return $this->redirect($welcome ?? $target ?? $this->generateUrl('app_home'));
         }
 
+        // La raison d'un refus, dans les journaux : sans elle, sept envois d'affilée ne disent pas ce qui bloquait
+        // (16/12/2026). Les règles en cause seulement, jamais ce qui a été saisi.
+        if ($form->isSubmitted()) {
+            $this->logger->warning('Inscription refusée : {erreurs}', ['erreurs' => implode(', ', self::refusals($form))]);
+        }
+
         $seo->setDescription($this->translator->trans('compte.inscription', [], 'seo'));
 
         // Après un envoi refusé, le Referer est l'inscription elle-même : l'exercice d'origine vient du formulaire.
@@ -117,6 +125,23 @@ final class RegistrationController extends AbstractController
             // Venue du Referer : les liens OAuth le disent, pour que la démo passe avant (voir OauthController::start).
             'demo' => null !== $suite && '' === $request->query->getString('suite'),
         ]);
+    }
+
+    /**
+     * Chaque erreur du formulaire, « champ: clé du message » (ex. plainPassword: mot_de_passe.trop_faible).
+     *
+     * @param FormInterface<User> $form
+     *
+     * @return list<string>
+     */
+    private static function refusals(FormInterface $form): array
+    {
+        $refusals = [];
+        foreach ($form->getErrors(true) as $error) {
+            $refusals[] = ($error->getOrigin()?->getName() ?? '?').': '.$error->getMessageTemplate();
+        }
+
+        return $refusals;
     }
 
     /** @param FormInterface<User> $form */
