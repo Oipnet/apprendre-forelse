@@ -194,8 +194,21 @@ http://:2021 {
 # d'une box dont on passe par le VPN) : les autres reçoivent une 403, sans voir la page de connexion. Derrière un
 # reverse proxy, c'est l'adresse du visiteur qui compte (X-Forwarded-For, voir trusted_proxies plus haut). Par
 # défaut, aucune restriction.
+#
+# ANALYTICS_TRACKER_IPS ouvre à d'autres adresses le traceur seul (/script.js) et son point de collecte (/api/send),
+# pas le tableau de bord : pour un relais sur un autre serveur qui mesure son propre site. Ailleurs, ces adresses
+# passent par ANALYTICS_ALLOWED_IPS comme les autres. Par défaut, 0.0.0.0/32, qu'aucun visiteur ne peut avoir : rien n'est ouvert.
 {$ANALYTICS_SERVER_NAME:http://127.0.0.1:9998} {
-	@refuse not client_ip {$ANALYTICS_ALLOWED_IPS:0.0.0.0/0 ::/0}
-	respond @refuse 403
-	reverse_proxy {$ANALYTICS_UPSTREAM:umami:3000}
+	@traceur {
+		path /script.js /api/send
+		client_ip {$ANALYTICS_TRACKER_IPS:0.0.0.0/32}
+	}
+	handle @traceur {
+		reverse_proxy {$ANALYTICS_UPSTREAM:umami:3000}
+	}
+	handle {
+		@refuse not client_ip {$ANALYTICS_ALLOWED_IPS:0.0.0.0/0 ::/0}
+		respond @refuse 403
+		reverse_proxy {$ANALYTICS_UPSTREAM:umami:3000}
+	}
 }

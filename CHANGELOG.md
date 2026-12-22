@@ -8,11 +8,6 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
-### Sécurité
-
-- **Dépendances** : EasyAdmin 5.10.4 → 5.11.2 et league/commonmark 2.10.7 → 2.10.13, pour les avis de sécurité
-  publiés du 24/11 au 15/12 (`composer audit` faisait échouer la CI).
-
 ### Corrigé
 
 - **Inscription, mot de passe** : la règle du mot de passe se voit avant l'envoi. Une aide sous le champ
@@ -22,6 +17,34 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 - **Inscription** : chaque refus est journalisé avec les règles en cause (`Inscription refusée : plainPassword:
   mot_de_passe.trop_faible`), sans rien de ce qui a été saisi.
 - **Compte** : le champ « Nouveau mot de passe » n'affiche plus « 8 caractères minimum », qui ne suffit pas.
+
+## 3.44.2 — 2026-12-18
+
+### Sécurité
+
+- **PHP 8.6.1** (correctif de sécurité du 17/12/2026, sévérité CRITICAL) : image de base FrankenPHP 1.14.2
+  (au lieu de 1.13.6 en PHP 8.6.0).
+
+## 3.44.1 — 2026-12-17
+
+### Sécurité
+
+- **Simulateur Nuxt** : Vite 8.4.4 (avis critique GHSA-p4f5-76q4-ffq7 sur Vite 8.3.0 à 8.3.6, serveur de
+  développement). Seul le simulateur l'utilisait, en dépendance de développement.
+
+## 3.44.0 — 2026-12-17
+
+### Ajouté
+
+- **Traceur d'Umami ouvert à un relais** : `ANALYTICS_TRACKER_IPS` (plages séparées par des espaces) laisse ces
+  adresses charger `/script.js` et envoyer `/api/send` sur le nom d'hôte `ANALYTICS_SERVER_NAME`, et rien d'autre :
+  si `ANALYTICS_ALLOWED_IPS` est renseignée, le tableau de bord leur répond toujours 403. Pour un relais installé sur un autre serveur, qui mesure son propre
+  site. Vide : rien n'est ouvert, comme avant.
+
+### Sécurité
+
+- **Dépendances** : EasyAdmin 5.11.2, Symfony 8.1.15 (selon les composants), league/commonmark 2.10.13, pour les
+  91 avis publiés le 16/12 (`composer audit`). Symfony reste en 8.1.
 
 ## 3.43.0 — 2026-12-07
 

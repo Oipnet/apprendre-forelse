@@ -65,8 +65,10 @@ RUN node precompresser.ts /src/platform/public/build
 # corrige 17 failles de php_server, du mode worker et de HTTP/2. 1.13.6 apporte PHP 8.5.13 (correctif de sécurité du 19/11/2026,
 # sévérité CRITICAL) : épinglé jusqu'au correctif de PHP, « 1.13.6-php8.5 » étant un tag flottant que le cache de la CI
 # (cache-from: type=gha) pouvait garder sur l'ancien PHP. Après un correctif de PHP, monter ici le dernier chiffre.
-# PHP 8.6.0 depuis le 21/11/2026, même FrankenPHP (1.13.6) : le playground exécute la même version (playground/package.json).
-FROM dunglas/frankenphp:1.13.6-php8.6.0 AS php_base
+# PHP 8.6.0 depuis le 21/11/2026 : le playground exécute la même version (playground/package.json).
+# FrankenPHP 1.14.2 apporte PHP 8.6.1 (correctif de sécurité du 17/12/2026, sévérité CRITICAL). FrankenPHP ne
+# reconstruit que sa dernière version : le correctif n'existait pas en 1.13.x. Épinglé sur la version complète de PHP.
+FROM dunglas/frankenphp:1.14.2-php8.6.1 AS php_base
 
 SHELL ["/bin/bash", "-euxo", "pipefail", "-c"]
 WORKDIR /app
