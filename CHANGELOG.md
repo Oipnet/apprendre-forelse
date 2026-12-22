@@ -8,6 +8,8 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+## 3.44.3 — 2026-12-22
+
 ### Sécurité
 
 - **Twig 3.32.1** (CVE-2026-156285 à 156288, dont un contournement du bac à sable, sévérité haute) et
