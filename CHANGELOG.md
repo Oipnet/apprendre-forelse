@@ -8,6 +8,11 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Sécurité
+
+- **Twig 3.32.1** (CVE-2026-156285 à 156288, dont un contournement du bac à sable, sévérité haute) et
+  **league/commonmark 2.11.1** : avis publiés après la 3.44.2 (`composer audit` faisait échouer la CI).
+
 ### Corrigé
 
 - **Inscription, mot de passe** : la règle du mot de passe se voit avant l'envoi. Une aide sous le champ
