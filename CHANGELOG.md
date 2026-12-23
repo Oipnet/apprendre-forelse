@@ -8,6 +8,12 @@ Le format de ce fichier suit [Keep a Changelog](https://keepachangelog.com/fr/1.
 
 ## Non publié
 
+### Ajouté
+
+- **Environnement `symfony-8-3-dev`** : Symfony 8.3 en développement (8.3.x-dev, figé par son `composer.lock`),
+  mêmes composants que `symfony-8-2-dev`, pour les exercices de Pratique sur les nouveautés de 8.3 avant sa sortie
+  (premier : `#[RedirectFrom]`, des redirections déclarées sur la route).
+
 ## 3.44.3 — 2026-12-22
 
 ### Sécurité
